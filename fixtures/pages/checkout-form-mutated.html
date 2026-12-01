@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Blink Checkout Form Fixture (Mutated Step 4 for Self-Heal Test)</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; }
+      label { display: block; margin-top: 0.75rem; font-size: 0.9rem; }
+      input, select { width: 100%; padding: 0.45rem; margin-top: 0.2rem; box-sizing: border-box; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+      .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+      button { margin-top: 1rem; padding: 0.65rem 1.25rem; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>Express Checkout (v2 DOM)</h1>
+    <form id="checkout-form" novalidate>
+      <div class="card">
+        <h2>Shipping Details (10 fields)</h2>
+        <label>Full name <input id="full-name" name="fullName" autocomplete="name" required /></label>
+        <label>Email <input id="email" name="email" type="email" autocomplete="email" required /></label>
+        <label>Phone <input id="phone" name="phone" type="tel" autocomplete="tel" required /></label>
+        <label>Address line 1 <input id="addr1" name="address1" autocomplete="address-line1" required /></label>
+        <label>Address line 2 <input id="addr2" name="address2" autocomplete="address-line2" /></label>
+        <div class="row">
+          <label>City <input id="city" name="city" autocomplete="address-level2" required /></label>
+          <label>State / Region <input id="region" name="region" autocomplete="address-level1" required /></label>
+        </div>
+        <div class="row">
+          <label>Postal code <input id="postal" name="postalCode" autocomplete="postal-code" required /></label>
+          <label>
+            Country
+            <select id="country" name="country" autocomplete="country">
+              <option value="US">United States</option>
+              <option value="CA">Canada</option>
+              <option value="GB">United Kingdom</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          Delivery speed
+          <select id="delivery" name="delivery">
+            <option value="standard">Standard (Free)</option>
+            <option value="express">Express ($12)</option>
+          </select>
+        </label>
+        <label><input id="agree" name="agree" type="checkbox" style="width:auto" /> Save shipping preferences</label>
+      </div>
+      <!-- Mutated ID and accessible label compared to checkout-form.html to verify Step-N self-healing -->
+      <button id="proceed-billing-v2" data-testid="billing-next" type="submit">Proceed to Billing</button>
+    </form>
+    <div id="summary" class="card" hidden>
+      <h2>Ready for Payment Handoff</h2>
+      <p id="summary-text"></p>
+      <button id="place-order" type="button">Place Order ($49.00)</button>
+    </div>
+    <script>
+      document.getElementById('checkout-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const data = new FormData(e.target);
+        document.getElementById('summary-text').textContent =
+          `Ship to ${data.get('fullName')} (${data.get('email')}), ${data.get('city')}, ${data.get('postalCode')} via ${data.get('delivery')}`;
+        document.getElementById('summary').hidden = false;
+      });
+    </script>
+  </body>
+</html>

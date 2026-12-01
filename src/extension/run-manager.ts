@@ -68,6 +68,7 @@ import { livePair, ModelUnavailable, resolveFastModel, resolveModel } from './mo
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
 import { AdShieldController } from '@src/shield';
+import { formatMemoryBlock, getOperatorMemory, selectRelevantMemory } from '@src/memory';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -1311,6 +1312,12 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
+        const activeTabId = session.activeTabId ?? record.tabs[0];
+        const activeUrl = activeTabId ? ((await chrome.tabs.get(activeTabId).catch(() => null))?.url ?? '') : '';
+        const memory = await getOperatorMemory().catch(() => null);
+        const memoryNote = memory
+          ? formatMemoryBlock(selectRelevantMemory(memory, { domain: activeUrl, intent: conversation.title }))
+          : '';
         const tools = toolsForRun({ vision: model.profile.vision });
         const loop = new AgentLoop({
           conversationId,
@@ -1322,6 +1329,7 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            ...(memoryNote ? { memoryNote } : {}),
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,

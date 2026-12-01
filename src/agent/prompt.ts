@@ -8,6 +8,8 @@ export interface PromptOptions {
   tools?: string[];
   /** The user's custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters are sent. */
   customInstructions?: string;
+  /** Domain- and task-scoped OperatorMemory snippet (non-PCI defaults, taste rules, host quirks). */
+  memoryNote?: string;
 }
 
 /** The contract for untrusted content. */
@@ -108,6 +110,10 @@ export function agentSystemPrompt(options: PromptOptions = {}): string {
     sections.push(
       `## The user's custom instructions\n\nThe user wrote these in Settings. They apply to every conversation.\n\n<custom-instructions>\n${custom}\n</custom-instructions>`,
     );
+  }
+  const memory = options.memoryNote?.trim().slice(0, 1500).trim();
+  if (memory) {
+    sections.push(`## Operator memory (domain-scoped)\n\n<operator-memory>\n${memory}\n</operator-memory>`);
   }
   sections.push(`## Language\n\n${languageRule(options.responseLanguage)}`);
   return sections.join('\n\n');
