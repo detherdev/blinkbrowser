@@ -21,6 +21,7 @@ import { runCompaction, runShorten } from './compaction';
 import { attachmentBytes, attachmentParts, readAttachment } from './attachments';
 import { learnFrom, turnEffort } from './run';
 import type { ResolvedModel } from './run';
+import { selectModelForTurn } from '@src/router';
 import { allTools, DONE_TOOL, kindOf, PAGE_ACTIONS } from './tools';
 import type { AgentTool, ToolKind } from './tools';
 
@@ -40,7 +41,7 @@ export const REASONING_DROPPED = 'This model did not take the reasoning setting;
 /** The notice when the model refused images. */
 export const IMAGES_DROPPED = 'This model did not take images; continuing without them.';
 /** The notice when the user pressed Stop. */
-export const STOPPED_BY_USER = 'Stopped · What should Nanobrowser do instead?';
+export const STOPPED_BY_USER = 'Stopped · What should Blink do instead?';
 /** The note the model reads after Stop, so the next run knows the last one was cut short. */
 export const STOPPED_NOTE =
   'the user stopped the run; the page may have changed. Follow their next message, and observe before acting.';
@@ -61,6 +62,8 @@ export interface LoopOptions {
   /** When the run began, stored with each reply for the activity block's elapsed time. */
   startedAt?: string;
   model: ResolvedModel;
+  /** Optional sub-second Lane-1 fast model for routine continuation steps. */
+  fastModel?: ResolvedModel;
   system: string;
   tools: AgentTool[];
   layer: LayerPort;
@@ -165,6 +168,8 @@ export class AgentLoop {
   readonly writer: RunWriter;
   #usage: Usage = ZERO_USAGE;
   #turns = 0;
+  #lastToolName?: string;
+  #lastEffect?: 'changed' | 'none' | 'unattributable';
   #toolNames: Set<string>;
   /** The address the model last saw for each tab, for the header's "changed" line. */
   #seen = new Map<number, string>();
@@ -761,7 +766,7 @@ export class AgentLoop {
     );
     await this.storeHeader();
     const request = await this.prepareRequest();
-    const reply = await this.#stream({ ...request, tools: [DONE_TOOL] });
+    const reply = await this.#stream({ ...request, tools: [DONE_TOOL] }, true);
     if (reply === 'aborted' || reply.error) return failedEnd;
     const call = reply.toolCalls.find(c => c.toolName === 'done' && !c.invalid);
     for (const c of reply.toolCalls) {
@@ -843,6 +848,9 @@ export class AgentLoop {
         }
         this.#overflowStage = 0;
         const outcomes = await this.#runBatch(reply);
+        const lastRun = [...outcomes].reverse().find(o => !o.skipped);
+        this.#lastToolName = lastRun?.call.toolName;
+        this.#lastEffect = lastRun?.result?.receipt?.effect.verdict;
         if (signal.aborted && !outcomes.some(o => o.done)) return this.#end({ status: 'stopped' });
         const end = await this.finishTurn(reply, outcomes);
         if (end) {
@@ -875,13 +883,25 @@ export class AgentLoop {
   }
 
   /** One model call; the reply is written when its stream ends, partial text kept on Stop. */
-  async #stream(request: Request): Promise<TurnResult | 'aborted'> {
-    const { emit, model, signal } = this.options;
+  async #stream(request: Request, isSalvage = false): Promise<TurnResult | 'aborted'> {
+    const { emit, signal } = this.options;
     const { messages, tools } = request;
+    const hasImages = messages.some(
+      m => Array.isArray(m.content) && m.content.some(part => part.type === 'image' || part.type === 'file'),
+    );
+    const { model, decision } = selectModelForTurn(this.options.model, this.options.fastModel, {
+      turn: this.#turns,
+      consecutiveErrors: this.guards.state.errorsInRow,
+      lastToolName: this.#lastToolName,
+      lastEffect: this.#lastEffect,
+      hasImages,
+      contextTokens: this.estimate(request),
+      isSalvage,
+    });
     const id = newId();
     emit({ type: 'message_start', id });
     let text = '';
-    const { reasoning, noneRetry } = turnEffort(model);
+    const { reasoning, noneRetry } = turnEffort(model, decision.preferredEffort ?? model.reasoning);
     const reply = await streamTurn({
       chat: model.chat,
       system: this.options.system,

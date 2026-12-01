@@ -45,11 +45,15 @@ export interface ScreenshotOptions {
   fullPage?: boolean;
   /** Page CSS pixels. */
   clip?: { x: number; y: number; width: number; height: number };
+  format?: 'png' | 'jpeg' | 'webp';
+  quality?: number;
 }
 
 /** The jobs Puppeteer keeps besides frames: keyboard, navigation with load waits, screenshots. */
 export interface PagePort {
-  screenshot(options: ScreenshotOptions): Promise<{ base64: string; width: number; height: number }>;
+  screenshot(
+    options: ScreenshotOptions,
+  ): Promise<{ base64: string; width: number; height: number; mimeType?: 'image/png' | 'image/jpeg' | 'image/webp' }>;
   /** A chord as it is pressed: modifiers mapped (ControlOrMeta) and checked, then the key; unknown keys throw. */
   chord(keys: string): { modifiers: string[]; key: string };
   /** One key event each, so the controller can check between them and stop after a dialog. */

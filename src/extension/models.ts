@@ -93,3 +93,21 @@ export async function resolveModel(pair: LivePair | null): Promise<ResolvedModel
     void learnFacts(found.provider.id, found.provider.baseUrl, found.model.name, facts);
   return { ref, chat, profile, reasoning: pair.reasoning, learn };
 }
+
+/**
+ * Resolves the optional Lane-1 fast model configured in Settings -> Providers.
+ * Returns undefined when unset, identical to the deep model, or unavailable so runs degrade gracefully.
+ */
+export async function resolveFastModel(deepRef?: {
+  providerId: string;
+  model: string;
+}): Promise<ResolvedModel | undefined> {
+  const settings = await settingsStorage.get();
+  if (!settings.fastModel) return undefined;
+  if (deepRef && settings.fastModel.providerId === deepRef.providerId && settings.fastModel.model === deepRef.model) {
+    return undefined;
+  }
+  const providers = await providersStorage.get();
+  const pair = makePair(settings.fastModel, 'none', capabilityOf(providers, settings.fastModel));
+  return resolveModel(pair).catch(() => undefined);
+}

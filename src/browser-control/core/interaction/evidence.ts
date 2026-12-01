@@ -12,12 +12,14 @@ import { isSensitiveState } from '../perception/masking';
 import { dialogDetail, quote } from '../text';
 import { siteOf } from '../site';
 
-/** Settle: poll 100 ms; cap 1.5 s; 500 ms with no evidence and no request. */
+/** Progressive settle polling: fast 25 -> 50 -> 75 -> 100 ms checks; 800 ms cap without explicit expect, 1.5 s with expect. */
+const SETTLE_SCHEDULE = [25, 50, 75, 100, 100];
 const POLL_MS = 100;
+const FAST_CAP_MS = 800;
 const CAP_MS = 1_500;
-const NAVIGATION_READY_MS = 5_000;
+const NAVIGATION_READY_MS = 800;
 /** How long the block is watched after settle when the only evidence is its own mutations. */
-const VOLATILITY_MS = 400;
+const VOLATILITY_MS = 250;
 /** Weak signals: mutations alone do not say the action did something. */
 const WEAK = / mutations? in /;
 
@@ -238,11 +240,14 @@ export class Evidence {
    */
   async settle(expect?: Expectation): Promise<EvidenceResult> {
     const start = performance.now();
+    const cap = expect ? CAP_MS : FAST_CAP_MS;
     let previous = '';
+    let poll = 0;
     let met: ActionReceipt['postcondition'] | undefined;
     try {
       for (;;) {
-        await new Promise(resolve => setTimeout(resolve, POLL_MS));
+        const delay = SETTLE_SCHEDULE[Math.min(poll++, SETTLE_SCHEDULE.length - 1)];
+        await new Promise(resolve => setTimeout(resolve, delay));
         // Cancelled after dispatch: the wait is abandoned, and the receipt still says the input was dispatched.
         if (this.ctx.signal?.aborted) {
           this.#abandoned = true;
@@ -262,7 +267,7 @@ export class Evidence {
         const key = JSON.stringify(signals.map(s => s.replace(' (pending)', '')));
         const inflight = [...this.#requests.values()].some(r => !r.done);
         const elapsed = performance.now() - start;
-        if (elapsed >= CAP_MS) break;
+        if (elapsed >= cap) break;
         // With an explicit expectation, settle waits for it up to the cap instead of stopping on quiet evidence.
         if (!expect && !inflight && key === previous) break;
         previous = key;

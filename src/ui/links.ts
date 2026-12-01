@@ -1,6 +1,5 @@
-// Links to the Nanobrowser website. The tag names only the place in the extension the link is on, so the site can
-// count the visits that came from the extension; it carries no identifier.
+// Modified for Blink Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
+// Links to the Blink Browser repository and documentation. No tracking parameters.
 
-/** A page of the website (`/docs` is the help pages), tagged with the place that links to it. */
-export const websiteUrl = (path: '/' | '/docs', place: 'side-panel' | 'settings' | 'about') =>
-  `https://nanobrowser.ai${path}?utm_source=nanobrowser-extension&utm_medium=${place}`;
+export const websiteUrl = (path: '/' | '/docs', _place: 'side-panel' | 'settings' | 'about') =>
+  path === '/docs' ? 'https://github.com/detherdev/blinkbrowser#readme' : 'https://github.com/detherdev/blinkbrowser';

@@ -240,12 +240,25 @@ export async function screenshot(ctx: ToolContext, args: ScreenshotArgs): Promis
     // Page.captureScreenshot clips in document coordinates; quads are viewport coordinates.
     clip = { x: b.x + scroll.x, y: b.y + scroll.y, width: Math.max(1, b.width), height: Math.max(1, b.height) };
     origin = { x: clip.x, y: clip.y };
+  } else if (args.clip) {
+    clip = { ...args.clip };
+    origin = { x: clip.x, y: clip.y };
   } else if (args.fullPage) {
     origin = { x: 0, y: 0 };
   }
   // The outline says which field values are masked; the image hides the same ones.
   const observation = await recentObservation(ctx);
-  const shot = await attachment.page.screenshot({ fullPage: !args.ref && args.fullPage, clip });
+  const format = args.format ?? 'png';
+  const quality = args.quality ?? 72;
+  const shot = await attachment.page.screenshot({
+    fullPage: !args.ref && !args.clip && args.fullPage,
+    clip,
+    format,
+    quality,
+  });
+  const mimeType: 'image/png' | 'image/jpeg' | 'image/webp' =
+    shot.mimeType ?? (`image/${format}` as 'image/png' | 'image/jpeg' | 'image/webp');
+  const canvasQuality = format === 'png' ? undefined : quality / 100;
   // A clipped image is as wide as its clip. A viewport image is as wide as the viewport with its scrollbar, which
   // the layout viewport of Page.getLayoutMetrics leaves out, so that width is read in the page (the probe).
   let cssWidth = clip?.width;
@@ -258,7 +271,7 @@ export async function screenshot(ctx: ToolContext, args: ScreenshotArgs): Promis
   let base64 = shot.base64;
   try {
     const hidden = [...hiddenNodes(observation.tree), ...observation.unplaced];
-    base64 = await blankBoxes(base64, await boxesOf(ctx, hidden, frames, origin, true), scale);
+    base64 = await blankBoxes(base64, await boxesOf(ctx, hidden, frames, origin, true), scale, mimeType, canvasQuality);
   } catch (error) {
     // The next screenshot captures afresh rather than reuse an observation the page has moved on from.
     tab.last = undefined;
@@ -273,7 +286,7 @@ export async function screenshot(ctx: ToolContext, args: ScreenshotArgs): Promis
     const image = clip ?? { width: shot.width / scale, height: shot.height / scale };
     const boxes = presentedBoxes(await boxesOf(ctx, observation.entries.slice(0, 300), frames, origin), image);
     labelled = boxes.length;
-    base64 = await drawLabels(base64, boxes, scale);
+    base64 = await drawLabels(base64, boxes, scale, mimeType, canvasQuality);
     ctx.session.known.add(
       tab.tabId,
       shownOf(
@@ -283,7 +296,7 @@ export async function screenshot(ctx: ToolContext, args: ScreenshotArgs): Promis
     );
   }
   return {
-    data: { mimeType: 'image/png', base64, width: shot.width, height: shot.height, scale, origin },
+    data: { mimeType, base64, width: shot.width, height: shot.height, scale, origin },
     lines: [
       `screenshot · tab ${tab.tabId} · ${shot.width}×${shot.height} px · scale ${scale.toFixed(2)}${args.labels ? ` · ${labelled} labels` : ''}`,
     ],

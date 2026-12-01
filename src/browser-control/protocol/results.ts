@@ -95,7 +95,7 @@ export interface FindMatch {
 }
 
 export interface ScreenshotData {
-  mimeType: 'image/png';
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
   /** Base64 without the data: prefix. */
   base64: string;
   width: number;

@@ -14,6 +14,10 @@ export type Theme = 'system' | 'light' | 'dark';
 export interface Settings {
   defaultMode: PermissionMode;
   defaultModel: ModelRef | null;
+  /** Optional sub-second Lane-1 model for routine clicks, modal dismissal, and fast triage. */
+  fastModel: ModelRef | null;
+  /** MV3 declarativeNetRequest ad/pop-under shield scope (default: Blink agent tabs only). */
+  adShieldScope: 'agent_tabs' | 'global' | 'off';
   /** The effort for new conversations on a model that reasons; the latest choice in a picker. */
   reasoning: ReasoningEffort;
   turnCap: number;
@@ -43,6 +47,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   defaultMode: 'ask',
   defaultModel: null,
+  fastModel: null,
+  adShieldScope: 'agent_tabs',
   reasoning: 'medium',
   turnCap: 100,
   customInstructions: '',
@@ -54,8 +60,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoNoticeShown: false,
   agentTabsOnEnd: 'ask',
   onboarded: false,
-  analyticsPing: true,
-  analyticsStats: true,
+  analyticsPing: false,
+  analyticsStats: false,
   pageBorder: true,
 };
 

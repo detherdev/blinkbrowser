@@ -17,6 +17,7 @@ import { quote } from '../text';
 /** The budget: 5 s; re-check at 0, 20, 100, 100, 500 ms, then every 500 ms. */
 export const ACTIONABILITY_BUDGET_MS = 5_000;
 const SCHEDULE = [0, 20, 100, 100, 500];
+export const FAST_STABLE_GAP_MS = 20;
 const STABLE_GAP_MS = 50;
 const STABLE_TOLERANCE_PX = 2;
 
@@ -52,7 +53,7 @@ export async function waitForActionable(ctx: ToolContext, target: ResolvedTarget
   for (;;) {
     checkCancelled(ctx);
     try {
-      return await checkOnce(ctx, target, needs);
+      return await checkOnce(ctx, target, needs, attempt === 0 ? FAST_STABLE_GAP_MS : STABLE_GAP_MS);
     } catch (error) {
       if (!(error instanceof LayerError) || TERMINAL.has(error.code) || nestedHit(error)) throw error;
       const wait = SCHEDULE[Math.min(attempt + 1, SCHEDULE.length - 1)];
@@ -103,7 +104,12 @@ async function firstQuad(ctx: ToolContext, target: ResolvedTarget): Promise<Quad
   }
 }
 
-async function checkOnce(ctx: ToolContext, target: ResolvedTarget, needs: Needs): Promise<Actionable> {
+async function checkOnce(
+  ctx: ToolContext,
+  target: ResolvedTarget,
+  needs: Needs,
+  stableGapMs = STABLE_GAP_MS,
+): Promise<Actionable> {
   const probe = ctx.tab().probe!;
   const name = target.description;
   const state = await probe.call<ProbeState>(target.frame, target.objectId, 'state');
@@ -130,7 +136,7 @@ async function checkOnce(ctx: ToolContext, target: ResolvedTarget, needs: Needs)
       viaLabel ? `${name} is hidden and has no label to click` : `${name} has no box on the page`,
     );
   quad = first.quad;
-  await sleep(STABLE_GAP_MS);
+  await sleep(stableGapMs);
   const second = await pointOf();
   const again = second?.quad;
   const a = first.point;

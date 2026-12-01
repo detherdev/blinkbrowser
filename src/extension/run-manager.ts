@@ -64,7 +64,7 @@ import type { ToolCallRequest } from '@src/llm';
 import type { DebtEntry } from '@src/agent/completion';
 import { Journal } from './journal';
 import type { Sink } from './journal';
-import { livePair, ModelUnavailable, resolveModel } from './models';
+import { livePair, ModelUnavailable, resolveFastModel, resolveModel } from './models';
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
 
@@ -1289,6 +1289,7 @@ export class RunManager {
       let end: LoopEnd | undefined;
       try {
         const model = await resolveModel(await starting);
+        const fastModel = await resolveFastModel(model.ref);
         const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
         record.model = await runModel(model.ref);
         if (record.model) {
@@ -1305,6 +1306,7 @@ export class RunManager {
           runId,
           startedAt: record.startedAt,
           model,
+          ...(fastModel ? { fastModel } : {}),
           system: agentSystemPrompt({
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),

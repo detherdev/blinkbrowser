@@ -51,6 +51,7 @@ const EMPTY_KEYS: Record<string, string> = {};
  * providers of their own.
  */
 const PRESETS: Array<{ id: string; label: string; baseUrl: string }> = [
+  { id: 'vercel-ai-gateway', label: 'Vercel AI Gateway', baseUrl: 'https://ai-gateway.vercel.sh/v1' },
   { id: 'xai', label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1' },
   { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
   { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
@@ -110,6 +111,7 @@ export function ProvidersSection() {
   const current = settings.defaultModel
     ? `${settings.defaultModel.providerId}\u0000${settings.defaultModel.model}`
     : '';
+  const currentFast = settings.fastModel ? `${settings.fastModel.providerId}\u0000${settings.fastModel.model}` : '';
   // The effort for new conversations, the one place it is set outside the composer, offered as the picker's row is for
   // this model: none for a model that does not reason, Low to High for one that cannot stop.
   const effort = current ? effortRow(capabilityOf(providers, settings.defaultModel), settings.reasoning) : null;
@@ -157,6 +159,29 @@ export function ProvidersSection() {
         {current && settings.defaultModel ? (
           <WindowField key={current} model={settings.defaultModel} providers={providers} />
         ) : null}
+      </SettingsCard>
+      <SettingsCard
+        title={t('models.fastModel')}
+        description={t('models.fastModelHint')}
+        className="flex flex-wrap items-center gap-x-8 gap-y-3">
+        <label className="flex min-w-0 max-w-full items-center gap-3">
+          <span className="text-nb-muted">{t('models.model')}</span>
+          <Select
+            aria-label={t('models.fastModel')}
+            className="min-w-0 sm:max-w-xs"
+            value={currentFast}
+            onChange={e => {
+              const [providerId, model] = e.target.value.split('\u0000');
+              void settingsStorage.set(s => ({ ...s, fastModel: providerId ? { providerId, model } : null }));
+            }}>
+            <option value="">{t('models.fastModelSame')}</option>
+            {choices.map(c => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
+        </label>
       </SettingsCard>
       <VoiceCard />
       <SettingsCard title={t('settings.nav.providers')} className="flex flex-col gap-4">

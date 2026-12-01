@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Slow Beacon SPA Fixture</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; }
+      #status { font-weight: 600; color: #0f766e; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Beacon-Heavy Streaming Hub</h1>
+      <p id="status">Hydrated and interactive</p>
+      <p>Beacons sent: <span id="beacons">0</span></p>
+      <button id="continue-btn" type="button">Open Live Feed</button>
+      <div id="result"></div>
+    </main>
+    <script>
+      // Continuously emits background requests every 250ms so Chrome never reaches networkIdle.
+      let count = 0;
+      const counter = document.getElementById('beacons');
+      setInterval(() => {
+        count++;
+        counter.textContent = String(count);
+        fetch('/fixtures/pages/slow-beacon-spa.html?beacon=' + count, { cache: 'no-store' }).catch(() => {});
+      }, 250);
+      document.getElementById('continue-btn').addEventListener('click', () => {
+        document.getElementById('result').textContent = 'Feed opened cleanly';
+      });
+    </script>
+  </body>
+</html>

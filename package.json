@@ -1,12 +1,12 @@
 {
-  "name": "nanobrowser",
+  "name": "blinkbrowser",
   "version": "0.3.0",
   "private": true,
-  "description": "AI web automation Chrome extension",
+  "description": "Blink — High-speed autonomous AI browser operator",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nanobrowser/nanobrowser.git"
+    "url": "https://github.com/detherdev/blinkbrowser.git"
   },
   "type": "module",
   "scripts": {
