@@ -473,5 +473,10 @@
   "models.fastModelHint": "Optional sub-second model for routine clicks, modal dismissal, and quick triage. Uses the default model when unset.",
   "models.fastModelSame": "Same as default model",
   "privacy.zeroTelemetry": "Zero telemetry",
-  "privacy.zeroTelemetryHint": "Blink sends zero analytics pings, usage statistics, or uninstall surveys. Your keys and browsing state stay in your browser."
+  "privacy.zeroTelemetryHint": "Blink sends zero analytics pings, usage statistics, or uninstall surveys. Your keys and browsing state stay in your browser.",
+  "shield.scope": "Ad & pop-under shield",
+  "shield.scopeHint": "Blocks known ad networks and pop-under traps natively via MV3 declarativeNetRequest.",
+  "shield.scopeAgent": "Agent tabs only (recommended)",
+  "shield.scopeGlobal": "All tabs (global)",
+  "shield.scopeOff": "Off"
 }

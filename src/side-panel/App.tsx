@@ -25,6 +25,8 @@ import { WhatsNewCard, useWhatsNew } from './WhatsNewCard';
 import { RatingCard, ratingMovedOn, useRatingCard } from './RatingCard';
 import { TabBar } from './TabBar';
 import { QueueList, RunBar } from './RunControls';
+import { OperatorDeckHud } from './OperatorDeckHud';
+import { SaveSkillBar } from './SaveSkillBar';
 import type { MessageKey } from '@src/ui/i18n';
 import type { PanelCommand } from '@src/ui/protocol';
 import en from '@src/ui/locales/en.json';
@@ -97,6 +99,17 @@ export function App() {
   const [confirmNewChat, setConfirmNewChat] = useState(false);
   /** Text to put back into the composer: queued messages returned on Stop, or one taken back to edit. */
   const [draft, setDraft] = useState('');
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const input = document.querySelector<HTMLTextAreaElement>('textarea');
+        input?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   /** Files attached to the next message, already in the blob store. */
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -390,6 +403,14 @@ export function App() {
           <SettingsIcon />
         </IconButton>
       </header>
+      <OperatorDeckHud
+        active={active}
+        hasFastModel={Boolean(settings.fastModel)}
+        adShieldScope={settings.adShieldScope}
+        tools={state.entries.flatMap(e => (e.kind === 'assistant' ? e.tools : []))}
+        runStartedAt={state.startedAt ? Date.parse(state.startedAt) : undefined}
+        onOpenSettings={section => void chrome.tabs.create({ url: chrome.runtime.getURL(`/options.html#${section}`) })}
+      />
       {confirmNewChat ? (
         <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           <span className="flex-1">{t('panel.newChatRunning')}</span>
@@ -478,6 +499,14 @@ export function App() {
       <div role="status" aria-live="polite" className="sr-only">
         {t(`status.${state.status}`)}
       </div>
+      {state.status === 'done' && state.conversationId ? (
+        <SaveSkillBar
+          runId={state.conversationId}
+          intent={state.conversation?.title || 'saved-workflow'}
+          startUrl={state.tabs[0]?.url || ''}
+          tools={state.entries.flatMap(e => (e.kind === 'assistant' ? e.tools : []))}
+        />
+      ) : null}
       <Cards
         prompts={state.prompts}
         answer={(promptId, answer) => client?.send({ type: 'answer', promptId, answer })}

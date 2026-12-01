@@ -95,10 +95,16 @@ function WriteCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unknown
           answer('decline');
         }
       }}>
-      <Line>
-        {plain(d.action)} {plain(d.target)}
-      </Line>
-      <Line>{t('card.onSite', { site: site || t('card.noSite') })}</Line>
+      <div className="rounded-lg border border-nb-border bg-nb-surface/60 px-2.5 py-2 text-xs">
+        <div className="flex items-center justify-between gap-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-nb-muted">
+          <span>Pre-Flight Policy Vault</span>
+          <span className="font-mono">{plain(d.category) || 'write'}</span>
+        </div>
+        <Line>
+          {plain(d.action)} {plain(d.target)}
+        </Line>
+        <Line>{t('card.onSite', { site: site || t('card.noSite') })}</Line>
+      </div>
       {d.frameHost ? <Line muted>{t('card.frameHost', { host: plain(d.frameHost) })}</Line> : null}
       {d.destinationHost ? <Line muted>{t('card.destinationHost', { host: plain(d.destinationHost) })}</Line> : null}
       {d.intent ? <Line muted>{t('card.agentPurpose', { purpose: plain(d.intent) })}</Line> : null}
