@@ -27,6 +27,7 @@ export const REQUIRED_PERMISSIONS = [
   'offscreen',
   'contextMenus',
   'scripting',
+  'declarativeNetRequest',
 ] as const satisfies readonly chrome.runtime.ManifestPermission[];
 
 export interface PermissionLists {

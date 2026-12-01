@@ -26,7 +26,9 @@ const GROUPS: Record<string, AgentTool['group']> = {
   read: 'reading',
   screenshot: 'reading',
   wait: 'reading',
+  inspect_media: 'reading',
   click: 'acting',
+  clear_overlay: 'acting',
   set: 'acting',
   type: 'acting',
   press: 'acting',
@@ -152,5 +154,6 @@ export const PAGE_ACTIONS = new Set([
   'scroll',
   'navigate',
   'handle_dialog',
+  'clear_overlay',
   'upload',
 ]);

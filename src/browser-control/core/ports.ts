@@ -120,6 +120,17 @@ export interface TabHost {
   onCreated(handler: (tab: HostTab) => void): () => void;
   /** A tab opened by a page (window.open, target=_blank), with the URL it is about to load (chrome.webNavigation). */
   onNavigationTarget(handler: (event: { sourceTabId: number; tabId: number; url: string }) => void): () => void;
+  /**
+   * Optional Layer-0 pop-under quarantine policy supplied by the host.
+   * When it returns { quarantined: true }, the controller closes the spawned tab immediately without adopting it.
+   */
+  quarantinePopup?(event: {
+    sourceTabId: number;
+    tabId: number;
+    url: string;
+    sourceUrl: string;
+    intentionalLinkClick?: boolean;
+  }): Promise<{ quarantined: boolean; reason?: string }>;
 }
 
 /** A sensitive action waiting for the user. */

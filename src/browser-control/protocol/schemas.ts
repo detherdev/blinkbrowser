@@ -197,6 +197,26 @@ export const UploadArgsSchema = z.strictObject({
     .optional(),
 });
 
+export const InspectMediaArgsSchema = z.strictObject({
+  ...readCommon,
+  sampleMs: z
+    .number()
+    .int()
+    .min(0)
+    .max(2_000)
+    .optional()
+    .describe('Playback frame sampling interval in ms (default 350) to verify active video decoding'),
+});
+
+export const ClearOverlayArgsSchema = z.strictObject({
+  ...actionCommon,
+  target: TargetSchema.optional().describe('Target element blocked by a transparent click-hijack overlay'),
+  point: z
+    .strictObject({ x: z.number(), y: z.number() })
+    .optional()
+    .describe('Viewport CSS pixels to inspect and clear transparent trap overlays at'),
+});
+
 export const AskUserArgsSchema = z.strictObject({
   tabId: readCommon.tabId,
   message: z.string().min(1).max(2000),
@@ -225,6 +245,8 @@ export type NavigateArgs = z.infer<typeof NavigateArgsSchema>;
 export type TabsArgs = z.infer<typeof TabsArgsSchema>;
 export type HandleDialogArgs = z.infer<typeof HandleDialogArgsSchema>;
 export type UploadArgs = z.infer<typeof UploadArgsSchema>;
+export type InspectMediaArgs = z.infer<typeof InspectMediaArgsSchema>;
+export type ClearOverlayArgs = z.infer<typeof ClearOverlayArgsSchema>;
 export type AskUserArgs = z.infer<typeof AskUserArgsSchema>;
 
 export function isRefTarget(target: Target): target is RefTarget {

@@ -67,6 +67,7 @@ import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveFastModel, resolveModel } from './models';
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
+import { AdShieldController } from '@src/shield';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -95,6 +96,8 @@ export class RunManager {
   readonly scope: TabScope;
   /** The glow on the pages a working run acts on. */
   readonly border: PageBorder;
+  /** MV3 declarativeNetRequest ad/pop-under shield scoped to Blink agent tabs by default. */
+  readonly shield = new AdShieldController();
   /** Messages typed while the agent works: one queue per conversation, in the worker. */
   #queues = new Map<string, QueuedMessage[]>();
   /** The open panels, for what goes to one tab's panel only (a selection). */
@@ -123,6 +126,8 @@ export class RunManager {
     // A worker that stopped during a run leaves its pages with a border, and the extension id they check is still
     // there: no run works at worker start, so every scoped tab loses it.
     void this.border.start().catch(() => undefined);
+    void this.#syncShield();
+    settingsStorage.subscribe(() => void this.#syncShield());
     this.broker = new PromptBroker({
       emit: (conversationId, body) => this.emit(conversationId, body),
       waiting: (conversationId, open) => void this.#waiting(conversationId, open.length > 0),
@@ -146,9 +151,15 @@ export class RunManager {
     });
   }
 
+  async #syncShield(): Promise<void> {
+    const settings = (await settingsStorage.get().catch(() => DEFAULT_SETTINGS)) ?? DEFAULT_SETTINGS;
+    await this.shield.sync(settings.adShieldScope, await this.scope.scopedTabs()).catch(() => undefined);
+  }
+
   /** The scope changed: the panels get the new list, and a session in a run gains or loses the tab. */
   async #scopeChanged(conversationId: string, added: number[], removed: number[]): Promise<void> {
     void this.border.tabsChanged(added, removed).catch(() => undefined);
+    void this.#syncShield();
     const session = this.#sessions.get(conversationId);
     if (session) {
       for (const tabId of added) if (!session.hasTab(tabId)) await session.share(tabId).catch(() => undefined);

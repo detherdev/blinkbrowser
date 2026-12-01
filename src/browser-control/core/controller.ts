@@ -16,6 +16,7 @@ import type { Epoch } from './refs';
 import type { CaptureState } from './perception/capture';
 import type { Observation } from './perception/observe';
 import { NavigationGuard } from './navigation-guard';
+import { NetworkTap } from './perception/network-tap';
 import { ProbeClient } from './probe-client';
 import { combinePolicies, EMPTY_POLICY, hasLists, isBlockedSite, normalizePolicy } from './url-policy';
 import type { UrlPolicy } from './url-policy';
@@ -131,6 +132,12 @@ export interface TabState {
   fileChooser: { frameId: string; backendNodeId: number; mode: 'selectSingle' | 'selectMultiple' } | null;
   /** Whether the tab's file chooser is intercepted: the host turns it off while the user holds the tab. */
   interceptFileChooser: boolean;
+  /** Per-tab selective CDP Network ring buffer (JSON + HLS/DASH media streams). */
+  networkTap: NetworkTap | null;
+  /** Pop-under/ad tabs automatically quarantined during actions on this tab. */
+  quarantinedPopups: Array<{ url: string; reason: string; at: number }>;
+  /** Timestamp of the most recent intentional click on a link element (helps distinguish real target=_blank from pop-unders). */
+  lastLinkClickAt: number;
 }
 
 /** What a tool handler returns; the session turns it into a Result. */
@@ -242,6 +249,9 @@ export class Controller {
         dialog: null,
         fileChooser: null,
         interceptFileChooser: true,
+        networkTap: null,
+        quarantinedPopups: [],
+        lastLinkClickAt: 0,
       };
       this.#tabs.set(tabId, state);
     }
@@ -296,6 +306,8 @@ export class Controller {
           state.attachment = attachment;
           state.capture = { enabledSessions: new Set() };
           state.probe = new ProbeClient(attachment.cdp);
+          state.networkTap?.dispose();
+          state.networkTap = new NetworkTap(attachment.cdp);
           // Any navigation ends the reuse of the last capture.
           attachment.topology.onFrameEvent(event => {
             if (event.type !== 'attached') state.last = undefined;
@@ -348,6 +360,8 @@ export class Controller {
             if (state.attachment !== attachment) return;
             state.guard?.dispose();
             state.guard = null;
+            state.networkTap?.dispose();
+            state.networkTap = null;
             state.probe = null;
             state.attachment = null;
             state.last = undefined;
@@ -428,6 +442,29 @@ export class Controller {
         detail: `The page opened a new tab for ${quote(event.url)}, which is not allowed; the tab was closed. Its first request may already have been sent.`,
       });
       return;
+    }
+    if (this.host.tabs.quarantinePopup) {
+      const sourceTab = await this.host.tabs.get(event.sourceTabId).catch(() => null);
+      const intentionalLinkClick = Date.now() - source.lastLinkClickAt < 1_500;
+      const verdict = await this.host.tabs
+        .quarantinePopup({
+          sourceTabId: event.sourceTabId,
+          tabId: event.tabId,
+          url: event.url,
+          sourceUrl: sourceTab?.url ?? '',
+          intentionalLinkClick,
+        })
+        .catch(() => ({ quarantined: false as const }));
+      if (verdict.quarantined) {
+        await this.host.tabs.close(event.tabId).catch(() => undefined);
+        source.quarantinedPopups.push({
+          url: event.url,
+          reason: verdict.reason ?? 'unsolicited pop-under',
+          at: Date.now(),
+        });
+        if (source.quarantinedPopups.length > 20) source.quarantinedPopups.shift();
+        return;
+      }
     }
     for (const session of holders) session.adoptTab(event.tabId);
     await this.attach(event.tabId).catch(() => undefined);

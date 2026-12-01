@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Live Player Frame</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; height: 100%; overflow: hidden; }
+      .player { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+      video { width: 100%; height: 100%; object-fit: cover; background: #020617; }
+      #play-real {
+        position: absolute; z-index: 20; padding: 14px 28px; font-size: 16px; font-weight: 700;
+        background: #22c55e; color: #052e16; border: none; border-radius: 999px; cursor: pointer;
+      }
+      #status-pill {
+        position: absolute; top: 10px; left: 10px; z-index: 25; font-size: 12px;
+        background: rgba(15, 23, 42, 0.85); padding: 4px 10px; border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="player">
+      <canvas id="src-canvas" width="640" height="360" hidden></canvas>
+      <video id="live-video" playsinline muted></video>
+      <button id="play-real" type="button" aria-label="Play Live Game Stream">▶ Start Live Stream</button>
+      <div id="status-pill">PAUSED</div>
+    </div>
+    <script>
+      const canvas = document.getElementById('src-canvas');
+      const ctx = canvas.getContext('2d');
+      const video = document.getElementById('live-video');
+      const playBtn = document.getElementById('play-real');
+      const statusPill = document.getElementById('status-pill');
+      let tick = 0;
+
+      function drawFrame() {
+        tick++;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 640, 360);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(80 + ((tick * 6) % 480), 180 + Math.sin(tick / 10) * 60, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 24px monospace';
+        ctx.fillText('LIVE GAME FEED · FRAME ' + tick, 24, 42);
+        requestAnimationFrame(drawFrame);
+      }
+      drawFrame();
+
+      const stream = canvas.captureStream(30);
+      video.srcObject = stream;
+
+      playBtn.addEventListener('click', async () => {
+        await video.play().catch(() => {});
+        playBtn.hidden = true;
+        statusPill.textContent = 'LIVE PLAYING';
+      });
+    </script>
+  </body>
+</html>

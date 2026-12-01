@@ -2,6 +2,8 @@
 // panel. A prompt from the layer goes to whoever holds its tab: the conversation that owns the tab (the PromptBroker),
 // or else the test panel.
 import { createChromeController } from '@src/browser-control';
+import { classifyPopupTrap, hostOf, PopupQuarantineTracker } from '@src/shield';
+import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 import type {
   AskAnswer,
   AskRequest,
@@ -45,7 +47,29 @@ const routedPrompt: UserPrompt = {
   ask: (request: AskRequest, signal: AbortSignal): Promise<AskAnswer> => pick(request.tabId).ask(request, signal),
 };
 
-export const controllerReady: Promise<Controller> = createChromeController({ prompt: routedPrompt }).then(c => {
+export const popupQuarantine = new PopupQuarantineTracker();
+
+export const controllerReady: Promise<Controller> = createChromeController({
+  prompt: routedPrompt,
+  quarantinePopup: async event => {
+    const settings = (await settingsStorage.get().catch(() => DEFAULT_SETTINGS)) ?? DEFAULT_SETTINGS;
+    if (settings.adShieldScope === 'off') return { quarantined: false };
+    const verdict = classifyPopupTrap({
+      sourceUrl: event.sourceUrl,
+      popupUrl: event.url,
+      intentionalLinkClick: event.intentionalLinkClick,
+    });
+    if (verdict.quarantined) {
+      popupQuarantine.record(event.sourceTabId, {
+        url: event.url,
+        domain: hostOf(event.url),
+        reason: verdict.reason ?? 'unsolicited pop-under',
+        at: Date.now(),
+      });
+    }
+    return verdict;
+  },
+}).then(c => {
   console.info('[layer] controller ready, epoch', c.epoch.prefix, c.epoch.persisted ? '' : '(not persisted)');
   return c;
 });
