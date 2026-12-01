@@ -42,10 +42,16 @@ async function blobToBase64(blob: Blob): Promise<string> {
  * no more than the outline. Without OffscreenCanvas nothing can be painted, and an image with something to hide is
  * not returned (fail closed).
  */
-export async function blankBoxes(base64: string, boxes: Omit<LabelBox, 'ref'>[], scale: number): Promise<string> {
+export async function blankBoxes(
+  base64: string,
+  boxes: Omit<LabelBox, 'ref'>[],
+  scale: number,
+  mimeType = 'image/png',
+  quality?: number,
+): Promise<string> {
   if (!boxes.length) return base64;
   if (typeof OffscreenCanvas === 'undefined') throw new Error('OffscreenCanvas is not available to mask the image');
-  const bitmap = await createImageBitmap(new Blob([base64ToBytes(base64) as BlobPart], { type: 'image/png' }));
+  const bitmap = await createImageBitmap(new Blob([base64ToBytes(base64) as BlobPart], { type: mimeType }));
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const g = canvas.getContext('2d')!;
   g.drawImage(bitmap, 0, 0);
@@ -53,12 +59,23 @@ export async function blankBoxes(base64: string, boxes: Omit<LabelBox, 'ref'>[],
   // A pixel more on every side covers anti-aliased edges and rounding.
   for (const b of boxes)
     g.fillRect((b.x - 1) * scale, (b.y - 1) * scale, (b.width + 2) * scale, (b.height + 2) * scale);
-  return blobToBase64(await canvas.convertToBlob({ type: 'image/png' }));
+  return blobToBase64(
+    await canvas.convertToBlob({
+      type: mimeType,
+      ...(quality !== undefined && mimeType !== 'image/png' ? { quality } : {}),
+    }),
+  );
 }
 
-export async function drawLabels(base64: string, boxes: LabelBox[], scale: number): Promise<string> {
+export async function drawLabels(
+  base64: string,
+  boxes: LabelBox[],
+  scale: number,
+  mimeType = 'image/png',
+  quality?: number,
+): Promise<string> {
   if (typeof OffscreenCanvas === 'undefined' || !boxes.length) return base64;
-  const bitmap = await createImageBitmap(new Blob([base64ToBytes(base64) as BlobPart], { type: 'image/png' }));
+  const bitmap = await createImageBitmap(new Blob([base64ToBytes(base64) as BlobPart], { type: mimeType }));
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const g = canvas.getContext('2d')!;
   g.drawImage(bitmap, 0, 0);
@@ -79,5 +96,10 @@ export async function drawLabels(base64: string, boxes: LabelBox[], scale: numbe
     g.fillStyle = '#fff';
     g.fillText(label, x + 2 * scale, ly + 1.5 * scale);
   }
-  return blobToBase64(await canvas.convertToBlob({ type: 'image/png' }));
+  return blobToBase64(
+    await canvas.convertToBlob({
+      type: mimeType,
+      ...(quality !== undefined && mimeType !== 'image/png' ? { quality } : {}),
+    }),
+  );
 }

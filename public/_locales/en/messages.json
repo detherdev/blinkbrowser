@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Nanobrowser"
+    "message": "Blink"
   },
   "extDescription": {
-    "message": "An AI agent that works in your browser, in a side panel beside the page"
+    "message": "High-speed autonomous AI browser operator in your side panel"
   },
   "actionTitle": {
-    "message": "Open Nanobrowser"
+    "message": "Open Blink"
   },
   "commandOpenPanel": {
-    "message": "Open the Nanobrowser panel"
+    "message": "Open the Blink panel"
   },
   "menuAskAboutSelection": {
-    "message": "Ask Nanobrowser about this"
+    "message": "Ask Blink about this"
   }
 }

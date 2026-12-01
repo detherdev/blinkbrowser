@@ -13,8 +13,10 @@ import { snapshot } from './observe';
 import { sessionTabs } from './tabs';
 import { quote } from '../text';
 
-/** DOMContentLoaded plus network idle, capped at 5 s. */
-const NAVIGATION_BUDGET_MS = 5_000;
+/** Network-idle wait budget (opt-in legacy mode): 5 s. */
+export const NAVIGATION_BUDGET_MS = 5_000;
+/** Fast readiness budget after DOMContentLoaded: avoids 5 s stalls on beacon/ad/streaming pages. */
+export const FAST_POST_DCL_MS = 250;
 const NAVIGATION_TIMEOUT_MS = 30_000;
 
 function parseUrl(url: string): string {
@@ -25,16 +27,35 @@ function parseUrl(url: string): string {
   }
 }
 
-/** Waits for Chrome's networkIdle lifecycle event of the main frame's next document, or the budget. */
-function trackReadiness(cdp: CdpPort, mainFrameId: () => string, start: number) {
+/**
+ * Waits for Chrome's lifecycle events of the main frame's next document:
+ * - 'fast' (default): resolves immediately on networkIdle or load, or after FAST_POST_DCL_MS (250 ms)
+ *   once DOMContentLoaded has already committed via Puppeteer — eliminating 5 s stalls on pages with
+ *   continuous ad beacons, analytics pings, or media streams.
+ * - 'network_idle': waits up to NAVIGATION_BUDGET_MS (5 s) for networkIdle.
+ */
+function trackReadiness(
+  cdp: CdpPort,
+  mainFrameId: () => string,
+  start: number,
+  mode: 'fast' | 'network_idle' = 'fast',
+) {
   let idle = false;
+  let loaded = false;
   let wake: (() => void) | null = null;
   const off = cdp.on(
     'Page.lifecycleEvent',
     params => {
       const p = params as { frameId: string; name: string };
       if (p.frameId !== mainFrameId()) return;
-      if (p.name === 'init') idle = false;
+      if (p.name === 'init') {
+        idle = false;
+        loaded = false;
+      }
+      if (p.name === 'load') {
+        loaded = true;
+        if (mode === 'fast') wake?.();
+      }
       if (p.name === 'networkIdle') {
         idle = true;
         wake?.();
@@ -43,9 +64,29 @@ function trackReadiness(cdp: CdpPort, mainFrameId: () => string, start: number) 
     { sessionId: undefined },
   );
   return {
-    async wait(): Promise<'network idle' | 'budget'> {
+    async wait(): Promise<'network idle' | 'load' | 'domcontentloaded' | 'budget'> {
+      if (idle) return 'network idle';
+      if (mode === 'fast') {
+        if (loaded) return 'load';
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, FAST_POST_DCL_MS);
+          wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        return idle ? 'network idle' : loaded ? 'load' : 'domcontentloaded';
+      }
       const left = NAVIGATION_BUDGET_MS - (performance.now() - start);
-      if (!idle && left > 0) await new Promise<void>(resolve => ((wake = resolve), setTimeout(resolve, left)));
+      if (!idle && left > 0) {
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, left);
+          wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
       return idle ? 'network idle' : 'budget';
     },
     /** Removes the listener; called on every exit, a failed navigation included. */
@@ -68,11 +109,12 @@ async function runNavigation(
   ctx: ToolContext,
   attachment: TabAttachment,
   go: () => Promise<void>,
+  mode: 'fast' | 'network_idle' = 'fast',
 ): Promise<{ url: string; title: string; readiness: string }> {
   const tab = ctx.tab();
   tab.guard?.drain();
   const start = performance.now();
-  const readiness = trackReadiness(attachment.cdp, () => attachment.topology.mainFrameId(), start);
+  const readiness = trackReadiness(attachment.cdp, () => attachment.topology.mainFrameId(), start, mode);
   tab.actionSeq++;
   let failure: unknown;
   try {
@@ -166,14 +208,18 @@ export async function navigate(ctx: ToolContext, args: NavigateArgs): Promise<To
     if (!allowed(target)) throw new LayerError('URL_NOT_ALLOWED', `${quote(target)} is not allowed. Nothing was sent.`);
   }
   const page = attachment.page;
-  const result = await runNavigation(ctx, attachment, () =>
-    args.url
-      ? page.goto(target, timeout)
-      : args.action === 'back'
-        ? page.goBack(timeout)
-        : args.action === 'forward'
-          ? page.goForward(timeout)
-          : page.reload(timeout),
+  const result = await runNavigation(
+    ctx,
+    attachment,
+    () =>
+      args.url
+        ? page.goto(target, timeout)
+        : args.action === 'back'
+          ? page.goBack(timeout)
+          : args.action === 'forward'
+            ? page.goForward(timeout)
+            : page.reload(timeout),
+    args.readiness ?? 'fast',
   );
   return withPageState(ctx, args.observe, {
     data: { url: result.url, title: result.title, readiness: result.readiness },

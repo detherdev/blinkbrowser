@@ -88,16 +88,58 @@ function attributes(list: string[] | undefined): Record<string, string> {
   return out;
 }
 
-async function fieldFacts(cdp: CdpPort, sessionId: SessionId, nodes: AXNode[]): Promise<Record<string, FieldFacts>> {
+/** Extracts field facts in-memory from a raw DOMSnapshot to avoid up to 300 DOM.describeNode CDP round-trips. */
+export function fieldFactsFromSnapshot(
+  raw: RawSnapshot | undefined,
+  frameId: string,
+  targetIds: Set<number>,
+): Record<string, FieldFacts> {
+  const out: Record<string, FieldFacts> = {};
+  if (!raw || targetIds.size === 0) return out;
+  const S = raw.strings;
+  const str = (i: number | undefined) => (i === undefined || i < 0 ? '' : (S[i] ?? ''));
+  for (const doc of raw.documents) {
+    if (str(doc.frameId) !== frameId) continue;
+    const n = doc.nodes;
+    const ids = n.backendNodeId ?? [];
+    for (let i = 0; i < ids.length; i++) {
+      const bid = ids[i];
+      if (!bid || !targetIds.has(bid)) continue;
+      const list = n.attributes?.[i] ?? [];
+      const a: Record<string, string> = {};
+      for (let k = 0; k + 1 < list.length; k += 2) a[str(list[k]).toLowerCase()] = str(list[k + 1]);
+      out[String(bid)] = {
+        tag: str(n.nodeName?.[i]).toLowerCase(),
+        type: a.type?.toLowerCase(),
+        autocomplete: a.autocomplete?.toLowerCase(),
+        name: a.name,
+        id: a.id,
+      };
+    }
+  }
+  return out;
+}
+
+async function fieldFacts(
+  cdp: CdpPort,
+  sessionId: SessionId,
+  frameId: string,
+  nodes: AXNode[],
+  rawLayout?: RawSnapshot,
+): Promise<Record<string, FieldFacts>> {
   const targets = nodes
     // A listbox has no value, but its attributes decide whether its options are masked (outline.ts).
     .filter(
       n => !n.ignored && n.backendDOMNodeId && ((FIELD_ROLES.has(roleOf(n)) && valueOf(n)) || roleOf(n) === 'listbox'),
     )
     .slice(0, MAX_FIELD_LOOKUPS);
-  const out: Record<string, FieldFacts> = {};
+  if (!targets.length) return {};
+  const targetIds = new Set(targets.map(n => n.backendDOMNodeId!));
+  const out = fieldFactsFromSnapshot(rawLayout, frameId, targetIds);
+  const missing = targets.filter(n => !out[String(n.backendDOMNodeId)]);
+  if (!missing.length) return out;
   await Promise.all(
-    targets.map(async n => {
+    missing.map(async n => {
       try {
         const { node } = await cdp.send<{ node: { nodeName: string; attributes?: string[] } }>(
           sessionId,
@@ -141,13 +183,55 @@ async function viewportOf(cdp: CdpPort): Promise<Viewport | null> {
   }
 }
 
-/** Decides which frames are captured, before any AX call. */
+/** Decides which frames are captured, fetching owner & box geometry in parallel across sibling frames. */
 async function planFrames(cdp: CdpPort, frames: FrameRecord[]): Promise<FrameCapture[]> {
   const byId = new Map(frames.map(f => [f.frameId, f]));
+  const probed = new Map<
+    string,
+    { ownerBackendNodeId: number | null; box: { width: number; height: number } | null }
+  >();
+  await Promise.all(
+    frames.map(async frame => {
+      if (!frame.parentFrameId) return;
+      const parentRecord = byId.get(frame.parentFrameId);
+      if (!parentRecord) return;
+      let ownerBackendNodeId: number | null = null;
+      let box: { width: number; height: number } | null = null;
+      try {
+        const res = await cdp.send<{ backendNodeId: number }>(parentRecord.sessionId, 'DOM.getFrameOwner', {
+          frameId: frame.frameId,
+        });
+        ownerBackendNodeId = res.backendNodeId;
+      } catch {
+        // Owner left the parent DOM.
+      }
+      if (ownerBackendNodeId !== null && !frame.adFrame && frame.depth <= FRAME_LIMITS.maxDepth) {
+        try {
+          const { model } = await cdp.send<{ model: { width: number; height: number } }>(
+            parentRecord.sessionId,
+            'DOM.getBoxModel',
+            { backendNodeId: ownerBackendNodeId },
+          );
+          box = { width: model.width, height: model.height };
+        } catch {
+          box = null;
+        }
+      }
+      probed.set(frame.frameId, { ownerBackendNodeId, box });
+    }),
+  );
+
   const planned = new Map<string, FrameCapture>();
   let captured = 0;
   for (const frame of frames) {
-    const base: FrameCapture = { ...frame, ownerBackendNodeId: null, status: 'captured', nodes: [], fields: {} };
+    const info = probed.get(frame.frameId);
+    const base: FrameCapture = {
+      ...frame,
+      ownerBackendNodeId: info?.ownerBackendNodeId ?? null,
+      status: 'captured',
+      nodes: [],
+      fields: {},
+    };
     planned.set(frame.frameId, base);
     if (!frame.parentFrameId) {
       captured++;
@@ -159,14 +243,6 @@ async function planFrames(cdp: CdpPort, frames: FrameRecord[]): Promise<FrameCap
     if (!parent || !parentRecord) {
       skip('its parent frame is unknown');
       continue;
-    }
-    try {
-      const { backendNodeId } = await cdp.send<{ backendNodeId: number }>(parentRecord.sessionId, 'DOM.getFrameOwner', {
-        frameId: frame.frameId,
-      });
-      base.ownerBackendNodeId = backendNodeId;
-    } catch {
-      // The owner is not in the parent's DOM any more; the frame is going away.
     }
     if (parent.status !== 'captured') {
       skip('inside a frame that was not captured');
@@ -184,18 +260,12 @@ async function planFrames(cdp: CdpPort, frames: FrameRecord[]): Promise<FrameCap
       skip('its iframe element is gone');
       continue;
     }
-    try {
-      const { model } = await cdp.send<{ model: { width: number; height: number } }>(
-        parentRecord.sessionId,
-        'DOM.getBoxModel',
-        { backendNodeId: base.ownerBackendNodeId },
-      );
-      if (model.width < FRAME_LIMITS.minSize || model.height < FRAME_LIMITS.minSize) {
-        skip(`smaller than ${FRAME_LIMITS.minSize}×${FRAME_LIMITS.minSize} px`);
-        continue;
-      }
-    } catch {
+    if (!info?.box) {
       skip('not rendered');
+      continue;
+    }
+    if (info.box.width < FRAME_LIMITS.minSize || info.box.height < FRAME_LIMITS.minSize) {
+      skip(`smaller than ${FRAME_LIMITS.minSize}×${FRAME_LIMITS.minSize} px`);
       continue;
     }
     if (captured >= FRAME_LIMITS.maxFrames) {
@@ -251,27 +321,36 @@ export async function captureTier1(
   await Promise.all([...new Set(frames.map(f => f.sessionId))].map(s => enableDomains(cdp, s, state.enabledSessions)));
   const planned = await planFrames(cdp, frames);
   const layoutPromise = captureLayout(cdp, planned, state);
+  const [viewport, layout] = await Promise.all([
+    viewportOf(cdp),
+    layoutPromise,
+    Promise.all(
+      planned
+        .filter(f => f.status === 'captured')
+        .map(async frame => {
+          try {
+            const { nodes } = await cdp.send<{ nodes: AXNode[] }>(
+              frame.sessionId,
+              'Accessibility.getFullAXTree',
+              { frameId: frame.frameId },
+              CAPTURE_COMMAND_TIMEOUT_MS,
+            );
+            frame.nodes = nodes;
+          } catch (error) {
+            frame.status = 'failed';
+            frame.reason = error instanceof Error ? error.message : String(error);
+          }
+        }),
+    ),
+  ]);
   await Promise.all(
     planned
       .filter(f => f.status === 'captured')
       .map(async frame => {
-        try {
-          const { nodes } = await cdp.send<{ nodes: AXNode[] }>(
-            frame.sessionId,
-            'Accessibility.getFullAXTree',
-            { frameId: frame.frameId },
-            CAPTURE_COMMAND_TIMEOUT_MS,
-          );
-          frame.nodes = nodes;
-          frame.fields = await fieldFacts(cdp, frame.sessionId, nodes);
-        } catch (error) {
-          frame.status = 'failed';
-          frame.reason = error instanceof Error ? error.message : String(error);
-        }
+        const rawLayout = layout.layout?.[frame.sessionId ?? ''];
+        frame.fields = await fieldFacts(cdp, frame.sessionId, frame.frameId, frame.nodes, rawLayout);
       }),
   );
-  const viewport = await viewportOf(cdp);
-  const layout = await layoutPromise;
   const main = planned[0];
   const root = main?.nodes.find(n => roleOf(n) === 'RootWebArea');
   return {

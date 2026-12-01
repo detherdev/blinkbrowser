@@ -83,6 +83,17 @@ export const ScreenshotArgsSchema = z.strictObject({
   ref: ref.optional().describe('Only this element'),
   fullPage: z.boolean().optional(),
   labels: z.boolean().optional().describe('Draw ref labels over actionable elements'),
+  format: z.enum(['png', 'jpeg', 'webp']).optional().describe('Image encoding; default png (jpeg/webp cut latency)'),
+  quality: z.number().int().min(10).max(100).optional().describe('Compression quality for jpeg/webp (default 72)'),
+  clip: z
+    .strictObject({
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive(),
+      height: z.number().positive(),
+    })
+    .optional()
+    .describe('Optional document CSS-pixel clip rectangle for targeted visual grounding'),
 });
 
 export const ClickArgsSchema = z.strictObject({
@@ -145,6 +156,10 @@ export const NavigateArgsSchema = z.strictObject({
   ...actionCommon,
   url: z.string().optional(),
   action: z.enum(['back', 'forward', 'reload']).optional(),
+  readiness: z
+    .enum(['fast', 'network_idle'])
+    .optional()
+    .describe('Readiness strategy: fast (default, avoids 5s stalls on beacon-heavy pages) or network_idle'),
 });
 
 export const TabsArgsSchema = z.strictObject({

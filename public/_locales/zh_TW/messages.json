@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Nanobrowser"
+    "message": "Blink"
   },
   "extDescription": {
-    "message": "在你的瀏覽器中工作的 AI 代理程式，位於頁面旁的側邊面板中"
+    "message": "在側邊面板中高速運作的自主 AI 瀏覽器操作員"
   },
   "actionTitle": {
-    "message": "開啟 Nanobrowser"
+    "message": "開啟 Blink"
   },
   "commandOpenPanel": {
-    "message": "開啟 Nanobrowser 側邊面板"
+    "message": "開啟 Blink 面板"
   },
   "menuAskAboutSelection": {
-    "message": "向 Nanobrowser 詢問這段內容"
+    "message": "向 Blink 詢問此內容"
   }
 }
