@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 import type { Theme, UiLanguage } from '@src/store/settings';
+import type { AdShieldScope } from '@src/shield';
 import { AutoNotice } from '@src/ui/auto-notice';
 import { Button, Input, Select, Switch } from '@src/ui/components';
 import { useStorage } from '@src/ui/hooks';
@@ -113,6 +114,16 @@ export function GeneralSection() {
               if (Number.isFinite(n) && n >= 1) void settingsStorage.set(s => ({ ...s, turnCap: Math.min(500, n) }));
             }}
           />
+        </SettingsRow>
+        <SettingsRow label={t('shield.scope')} description={t('shield.scopeHint')}>
+          <Select
+            aria-label={t('shield.scope')}
+            value={settings.adShieldScope}
+            onChange={e => void settingsStorage.set(s => ({ ...s, adShieldScope: e.target.value as AdShieldScope }))}>
+            <option value="agent_tabs">{t('shield.scopeAgent')}</option>
+            <option value="global">{t('shield.scopeGlobal')}</option>
+            <option value="off">{t('shield.scopeOff')}</option>
+          </Select>
         </SettingsRow>
       </SettingsCard>
       <SettingsCard title={t('general.language')} className="flex flex-col gap-6">

@@ -473,5 +473,10 @@
   "models.fastModelHint": "可選的亞秒級模型，用於常規點擊、彈窗關閉與快速分流。未設定時使用預設模型。",
   "models.fastModelSame": "與預設模型相同",
   "privacy.zeroTelemetry": "零遙測",
-  "privacy.zeroTelemetryHint": "Blink 不會傳送任何分析心跳、使用統計或解除安裝調查。你的金鑰與瀏覽資料始終保留在本機瀏覽器中。"
+  "privacy.zeroTelemetryHint": "Blink 不會傳送任何分析心跳、使用統計或解除安裝調查。你的金鑰與瀏覽資料始終保留在本機瀏覽器中。",
+  "shield.scope": "廣告與彈窗攔截盾",
+  "shield.scopeHint": "透過 MV3 declarativeNetRequest 原生攔截常見廣告網路與彈窗陷阱。",
+  "shield.scopeAgent": "僅代理分頁（推薦）",
+  "shield.scopeGlobal": "所有分頁（全域）",
+  "shield.scopeOff": "關閉"
 }
