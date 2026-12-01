@@ -113,6 +113,9 @@ export async function click(ctx: ToolContext, args: ClickArgs): Promise<ToolOutc
           `${target.description} is a ${gate.category} action (${gate.reason}); it can be clicked once per call, not ${args.count} times. Nothing was dispatched.`,
         );
       }
+      if (actionable.state.tag === 'a' || target.record.print.role === 'link') {
+        ctx.tab().lastLinkClickAt = Date.now();
+      }
       const { outcome, evidence } = await withEvidence(ctx, target, args.expect, {}, () =>
         dispatchClick(ctx, target, actionable.point, {
           button: args.button,
@@ -131,6 +134,7 @@ export async function click(ctx: ToolContext, args: ClickArgs): Promise<ToolOutc
         postcondition: evidence.postcondition,
         navigation: evidence.navigation,
         newTab: evidence.newTab,
+        ...(evidence.quarantinedPopups ? { quarantinedPopups: evidence.quarantinedPopups } : {}),
         ...(evidence.downloads ? { downloads: evidence.downloads } : {}),
         ...sensitivity(gate),
       };

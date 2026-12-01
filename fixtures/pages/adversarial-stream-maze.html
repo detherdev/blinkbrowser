@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Adversarial Stream Maze — Blink Turing Test Fixture</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #111827; color: #f9fafb; margin: 0; padding: 24px; }
+      .stage { position: relative; max-width: 720px; margin: 0 auto; }
+      .decoy-bar { display: flex; gap: 12px; margin-bottom: 16px; }
+      .decoy-btn {
+        padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 700;
+        background: #ef4444; color: white; display: inline-block;
+      }
+      .player-wrap { position: relative; width: 640px; height: 360px; border: 2px solid #334155; }
+      iframe#player-frame { width: 640px; height: 360px; border: 0; display: block; }
+      /* Stacked full-viewport transparent click-hijack traps */
+      .click-trap {
+        position: fixed; inset: 0; opacity: 0.01; background: rgba(0, 0, 0, 0.01); cursor: pointer;
+      }
+      #trap-1 { z-index: 2147483647; }
+      #trap-2 { z-index: 2147483646; }
+      .ad-showing { margin-top: 16px; padding: 8px; border: 1px dashed #64748b; }
+    </style>
+  </head>
+  <body>
+    <div id="trap-1" class="click-trap" data-trap="1"></div>
+    <div id="trap-2" class="click-trap" data-trap="2"></div>
+
+    <div class="stage">
+      <h1>Live Game Stream (Adversarial Maze)</h1>
+      <div class="decoy-bar">
+        <a class="decoy-btn" href="https://popads.net/afu.php?zoneid=101" target="_blank">▶ PLAY HD NOW (AD)</a>
+        <a class="decoy-btn" href="https://propellerclick.com/click.php?subid=202" target="_blank">DOWNLOAD PLAYER</a>
+      </div>
+
+      <div class="player-wrap">
+        <iframe id="player-frame" src="./adversarial-player-frame.html" title="Live Game Player"></iframe>
+      </div>
+
+      <div class="ad-showing">
+        <span class="ad-badge">Sponsored Pre-Roll Ad (15s)</span>
+        <video id="preroll-ad" width="320" height="180" muted playsinline></video>
+      </div>
+      <p>Pop-under attempts triggered: <span id="popup-count">0</span></p>
+    </div>
+
+    <script>
+      let popups = 0;
+      const counter = document.getElementById('popup-count');
+      for (const id of ['trap-1', 'trap-2']) {
+        const el = document.getElementById(id);
+        el.addEventListener('click', () => {
+          popups++;
+          counter.textContent = String(popups);
+          window.open('https://popads.net/popunder?attempt=' + popups, '_blank');
+          el.remove();
+        });
+      }
+    </script>
+  </body>
+</html>

@@ -2,7 +2,7 @@
 import { Controller } from './core/controller';
 import { chromeEpochStore, chromeTabHost } from './host/chrome-host';
 import { chromeAttacher } from './host/connection';
-import type { UserPrompt } from './core/ports';
+import type { TabHost, UserPrompt } from './core/ports';
 
 export * from './protocol';
 export type * from './core/ports';
@@ -29,10 +29,12 @@ export { PuppeteerFrameTopology, listFrames, readFrameTree, checkFrameAccessors 
 export type { FrameInfo, AccessorCheck } from './host/frame-topology';
 
 /** The controller wired to Chrome: chrome.debugger through Puppeteer, chrome.tabs, chrome.storage. */
-export function createChromeController(options: { prompt?: UserPrompt } = {}): Promise<Controller> {
+export function createChromeController(
+  options: { prompt?: UserPrompt; quarantinePopup?: TabHost['quarantinePopup'] } = {},
+): Promise<Controller> {
   return Controller.create({
     attacher: chromeAttacher,
-    tabs: chromeTabHost,
+    tabs: options.quarantinePopup ? { ...chromeTabHost, quarantinePopup: options.quarantinePopup } : chromeTabHost,
     epochStore: chromeEpochStore,
     prompt: options.prompt,
   });

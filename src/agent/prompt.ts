@@ -71,6 +71,14 @@ function toolGuide(tools: string[]): string {
     lines.push('- find locates elements by role, name or text in the latest observation, without a full outline.');
   if (has('read')) lines.push('- read returns a page or an element as Markdown, for reading text.');
   if (has('fill_form')) lines.push('- fill_form sets several fields in order and can activate a submit control.');
+  if (has('inspect_media'))
+    lines.push(
+      '- inspect_media deterministically verifies HTML5 <video> playback across frames (live_playing vs ad_playing, paused_ready, or dead_or_decoy) and HLS/DASH stream health.',
+    );
+  if (has('clear_overlay'))
+    lines.push(
+      '- clear_overlay neutralizes confirmed transparent click-hijack overlays blocking a target when click reports OBSCURED by a trap.',
+    );
   if (has('ask_user'))
     lines.push(
       '- ask_user asks the user a question (kind "input") or hands them a step (kind "takeover"). For a takeover, the message says only what the user should do now, in a short plain sentence, e.g. "Sign in to GitHub in this tab, then press Done." Do not repeat the task or say what you will do after.',

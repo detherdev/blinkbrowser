@@ -40,6 +40,7 @@ export interface EvidenceResult {
   effect: ActionReceipt['effect'];
   navigation?: ActionReceipt['navigation'];
   newTab?: ActionReceipt['newTab'];
+  quarantinedPopups?: ActionReceipt['quarantinedPopups'];
   downloads?: ActionReceipt['downloads'];
   dialog?: DialogInfo;
   postcondition?: ActionReceipt['postcondition'];
@@ -82,6 +83,7 @@ export class Evidence {
   #maskedBefore = false;
   /** The tab's state when the baseline was taken: its probe goes away when the tab closes or the debugger detaches. */
   #tab!: TabState;
+  #quarantinedBefore = 0;
 
   private constructor(
     private readonly ctx: ToolContext,
@@ -104,6 +106,7 @@ export class Evidence {
     const attachment = await this.ctx.attach();
     const { cdp, topology } = attachment;
     this.#tab = this.ctx.tab();
+    this.#quarantinedBefore = this.#tab.quarantinedPopups.length;
     const tabId = this.#tab.tabId;
     if (this.target) {
       this.#block = await this.ctx
@@ -324,10 +327,17 @@ export class Evidence {
           status: 'unmet' as const,
           detail: String(e),
         }));
+      const quarantined = this.#tab.quarantinedPopups
+        .slice(this.#quarantinedBefore)
+        .map(({ url, reason }) => ({ url, reason }));
+      if (quarantined.length) {
+        all.push(`quarantined ${quarantined.length} pop-under tab${quarantined.length === 1 ? '' : 's'}`);
+      }
       return {
         effect: { verdict, signals: all },
         navigation: this.#navigation,
         newTab: this.#newTab,
+        ...(quarantined.length ? { quarantinedPopups: quarantined } : {}),
         downloads: this.#downloads.length ? [...this.#downloads] : undefined,
         dialog: this.#dialog,
         postcondition: met,

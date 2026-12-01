@@ -19,7 +19,15 @@ export interface PageState {
   diff?: { since: number; ops: Array<number | { add: string } | { remove: string }> };
 }
 
-export type Mechanism = 'pointer' | 'keyboard' | 'insert-text' | 'set-value' | 'select-option' | 'file-input';
+export type Mechanism =
+  | 'pointer'
+  | 'keyboard'
+  | 'insert-text'
+  | 'set-value'
+  | 'select-option'
+  | 'file-input'
+  | 'overlay_neutralized'
+  | 'none';
 export type SensitiveCategory = 'submit' | 'pay' | 'delete' | 'grant' | 'upload' | 'script';
 
 export interface ActionReceipt {
@@ -34,6 +42,8 @@ export interface ActionReceipt {
   postcondition?: { status: 'met' | 'unmet' | 'not_checked'; detail?: string };
   navigation?: { url: string; kind: 'new-document' | 'same-document' };
   newTab?: { tabId: number; url: string };
+  /** Unsolicited pop-under/ad tabs blocked and closed automatically during this action. */
+  quarantinedPopups?: Array<{ url: string; reason: string }>;
   sensitive?: SensitiveCategory;
   confirmedByUser?: boolean;
   /** How a write was allowed under a host write policy: by the user on a card, by the site's rule, or by Auto mode. */

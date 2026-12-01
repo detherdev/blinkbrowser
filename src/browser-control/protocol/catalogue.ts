@@ -3,7 +3,9 @@
 import { z } from 'zod';
 import {
   AskUserArgsSchema,
+  ClearOverlayArgsSchema,
   ClickArgsSchema,
+  InspectMediaArgsSchema,
   FillFormArgsSchema,
   FindArgsSchema,
   HandleDialogArgsSchema,
@@ -166,6 +168,24 @@ export const TOOL_SPECS: ToolSpec[] = [
     name: 'handle_dialog',
     description: 'Accept or dismiss the JavaScript dialog open on the tab.',
     args: HandleDialogArgsSchema,
+    readOnly: false,
+    capability: 'core',
+    available: true,
+  },
+  {
+    name: 'inspect_media',
+    description:
+      'Inspect HTML5 <video> playback across frames and HLS/DASH streams (live_playing, ad_playing, paused_ready, or dead_or_decoy).',
+    args: InspectMediaArgsSchema,
+    readOnly: true,
+    capability: 'core',
+    available: true,
+  },
+  {
+    name: 'clear_overlay',
+    description:
+      'Neutralize confirmed transparent click-hijack overlays blocking a target or point (logged in receipt).',
+    args: ClearOverlayArgsSchema,
     readOnly: false,
     capability: 'core',
     available: true,

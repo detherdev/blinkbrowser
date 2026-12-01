@@ -13,6 +13,8 @@ import { cleanText } from '../perception/ax';
 import { assertAsShown } from './resolve';
 import type { ResolvedTarget } from './resolve';
 import { quote } from '../text';
+import { analyzePointStack } from '../perception/overlay-xray';
+import type { OverlayLayerInfo } from '../perception/overlay-xray';
 
 /** The budget: 5 s; re-check at 0, 20, 100, 100, 500 ms, then every 500 ms. */
 export const ACTIONABILITY_BUDGET_MS = 5_000;
@@ -50,12 +52,23 @@ export async function waitForActionable(ctx: ToolContext, target: ResolvedTarget
   const budget = needs.budgetMs ?? ACTIONABILITY_BUDGET_MS;
   const start = performance.now();
   let attempt = 0;
+  let lastOverlaySig = '';
   for (;;) {
     checkCancelled(ctx);
     try {
       return await checkOnce(ctx, target, needs, attempt === 0 ? FAST_STABLE_GAP_MS : STABLE_GAP_MS);
     } catch (error) {
       if (!(error instanceof LayerError) || TERMINAL.has(error.code) || nestedHit(error)) throw error;
+      // Fast-fail on stationary transparent click-hijack traps or persistent interstitial modals (~70ms vs 5000ms).
+      const details = error.details as { covering?: string; overlayKind?: string } | undefined;
+      if (
+        error.code === 'OBSCURED' &&
+        (details?.overlayKind === 'transparent_click_trap' || details?.overlayKind === 'interstitial_modal')
+      ) {
+        const sig = `${details.overlayKind}|${details.covering ?? ''}`;
+        if (attempt >= 1 && sig === lastOverlaySig) throw error;
+        lastOverlaySig = sig;
+      }
       const wait = SCHEDULE[Math.min(attempt + 1, SCHEDULE.length - 1)];
       if (performance.now() - start + wait > budget) throw error;
       attempt++;
@@ -198,11 +211,35 @@ async function hitTest(
             },
           );
         }
+        const topPoint = chain[chain.length - 1]?.point ?? local;
+        const mainFrame = target.frames[0] ?? target.frame;
+        const stack = await probe
+          .callGlobal<OverlayLayerInfo[]>(mainFrame, 'stackAtPoint', topPoint.x, topPoint.y)
+          .catch(() => []);
+        const xray = analyzePointStack(stack ?? []);
         const message =
           verdict.kind === 'ancestor'
             ? `${target.description} does not take pointer events; its container ${covering} would receive the click.`
-            : `${target.description} is covered by ${covering} at its click point.`;
-        throw new LayerError('OBSCURED', message, { details: { covering, kind: verdict.kind } });
+            : xray.blockedBy === 'transparent_click_trap'
+              ? `${target.description} is covered by transparent click-hijack overlay ${covering} (${xray.reason}).`
+              : `${target.description} is covered by ${covering} at its click point.`;
+        throw new LayerError('OBSCURED', message, {
+          details: {
+            covering,
+            kind: verdict.kind,
+            ...(xray.blockedBy ? { overlayKind: xray.blockedBy, trapConfidence: xray.confidence } : {}),
+            ...(xray.closeHint ? { closeHint: xray.closeHint } : {}),
+          },
+          ...(xray.blockedBy === 'transparent_click_trap'
+            ? {
+                hint: 'Call clear_overlay on this target or point to neutralize the transparent click-hijack overlay, then click again.',
+              }
+            : xray.closeHint
+              ? {
+                  hint: `An interstitial modal covers this target; dismiss it via its close control (${xray.closeHint}) first.`,
+                }
+              : {}),
+        });
       }
     } finally {
       await probe.release(target.frame, hitObject);

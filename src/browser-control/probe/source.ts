@@ -189,6 +189,44 @@ export interface ProbeApi {
   fileChunk(el: Element, key: string, chunk: string): number;
   setFiles(el: Element, specs: Array<{ key: string; name: string; mimeType: string }>): FileInfo[];
   fileList(el: Element): FileInfo[];
+  stackAtPoint(
+    x: number,
+    y: number,
+  ): Array<{
+    tag: string;
+    id: string;
+    className: string;
+    role: string;
+    opacity: number;
+    bgTransparent: boolean;
+    position: string;
+    zIndex: number;
+    width: number;
+    height: number;
+    viewportCoverage: number;
+    hasVisibleText: boolean;
+    hasMediaChild: boolean;
+    pointerEvents: string;
+    description: string;
+    closeHint?: string;
+  }>;
+  mediaSummary(): Array<{
+    index: number;
+    rect: { x: number; y: number; width: number; height: number };
+    readyState: number;
+    paused: boolean;
+    muted: boolean;
+    ended: boolean;
+    currentTime: number;
+    duration: number | null;
+    videoWidth: number;
+    videoHeight: number;
+    totalVideoFrames: number;
+    droppedVideoFrames: number;
+    adSignals: string[];
+    src: string;
+  }>;
+  neutralizeTrapsAt(x: number, y: number): string[];
 }
 
 /** A file input, for `upload`. */
@@ -1088,6 +1126,146 @@ export function probeMain(): void {
       const text = shownText(el, 60);
       if (text) out += ` "${text}"`;
       return out;
+    },
+
+    /** Read-only hit-test stack at viewport (x, y) for Overlay X-Ray classification. */
+    stackAtPoint(x: number, y: number) {
+      const vpArea = Math.max(1, window.innerWidth * window.innerHeight);
+      const seen = new Set<Element>();
+      const collected: Element[] = [];
+      const walkRoot = (root: Document | ShadowRoot) => {
+        const list = typeof root.elementsFromPoint === 'function' ? root.elementsFromPoint(x, y) : [];
+        for (const el of list) {
+          if (seen.has(el)) continue;
+          seen.add(el);
+          collected.push(el);
+          if (el.shadowRoot) walkRoot(el.shadowRoot);
+        }
+      };
+      walkRoot(document);
+      return collected.slice(0, 12).map(el => {
+        const st = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        const opacity = Number.parseFloat(st.opacity || '1');
+        const bg = (st.backgroundColor || '').replace(/\s+/g, '');
+        const bgTransparent =
+          !bg || bg === 'transparent' || bg === 'rgba(0,0,0,0)' || /rgba\([^)]*,0(?:\.0+)?\)/.test(bg);
+        const zRaw = Number.parseInt(st.zIndex, 10);
+        const zIndex = Number.isFinite(zRaw) ? zRaw : 0;
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        const hasVisibleText = text.length > 0 && opacity > 0.08;
+        const hasMediaChild =
+          el.tagName === 'VIDEO' ||
+          el.tagName === 'AUDIO' ||
+          el.tagName === 'CANVAS' ||
+          !!el.querySelector('video, canvas');
+        let closeHint: string | undefined;
+        const closeEl = el.querySelector(
+          'button[aria-label*="close" i], button[aria-label*="dismiss" i], button[aria-label*="skip" i], [class*="close" i], [id*="close" i]',
+        );
+        if (closeEl && closeEl !== el) closeHint = api.describe(closeEl);
+        return {
+          tag: el.tagName.toLowerCase(),
+          id: el.id || '',
+          className: typeof el.className === 'string' ? el.className : '',
+          role: el.getAttribute('role') || '',
+          opacity: Number.isFinite(opacity) ? opacity : 1,
+          bgTransparent,
+          position: st.position || 'static',
+          zIndex,
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          viewportCoverage: Math.min(1, Math.max(0, (r.width * r.height) / vpArea)),
+          hasVisibleText,
+          hasMediaChild,
+          pointerEvents: st.pointerEvents || 'auto',
+          description: api.describe(el),
+          ...(closeHint ? { closeHint } : {}),
+        };
+      });
+    },
+
+    /** Read-only summary of every HTML5 <video> element in this frame (including open shadow trees). */
+    mediaSummary() {
+      const videos: HTMLVideoElement[] = [];
+      const scan = (root: Document | ShadowRoot) => {
+        for (const v of Array.from(root.querySelectorAll('video'))) videos.push(v);
+        for (const el of Array.from(root.querySelectorAll('*'))) {
+          if (el.shadowRoot) scan(el.shadowRoot);
+        }
+      };
+      scan(document);
+      const adClassRe = /(ad-showing|video-ads|ima-ad|preroll|ad-overlay|ad-container|sponsored)/i;
+      return videos.slice(0, 12).map((v, index) => {
+        const r = v.getBoundingClientRect();
+        const q = typeof v.getVideoPlaybackQuality === 'function' ? v.getVideoPlaybackQuality() : null;
+        const adSignals: string[] = [];
+        let cur: Element | null = v;
+        for (let depth = 0; cur && depth < 5; depth++) {
+          const cls = typeof cur.className === 'string' ? cur.className : '';
+          const id = cur.id || '';
+          if (adClassRe.test(cls) || adClassRe.test(id)) {
+            adSignals.push(`ad container (${cur.tagName.toLowerCase()})`);
+            break;
+          }
+          cur = cur.parentElement;
+        }
+        const skipBtn = document.querySelector('[class*="skip-ad" i], [class*="ad-skip" i], [aria-label*="skip ad" i]');
+        if (skipBtn) adSignals.push('skip-ad button present');
+        return {
+          index,
+          rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+          readyState: v.readyState,
+          paused: v.paused,
+          muted: v.muted,
+          ended: v.ended,
+          currentTime: Number.isFinite(v.currentTime) ? v.currentTime : 0,
+          duration: Number.isFinite(v.duration) ? v.duration : null,
+          videoWidth: v.videoWidth || 0,
+          videoHeight: v.videoHeight || 0,
+          totalVideoFrames: q?.totalVideoFrames ?? 0,
+          droppedVideoFrames: q?.droppedVideoFrames ?? 0,
+          adSignals,
+          src: v.currentSrc || v.src || '',
+        };
+      });
+    },
+
+    /**
+     * Explicit, opt-in trap neutralizer (ONLY called by clear_overlay action tool, never during observation).
+     * Disables pointer interception solely on verified transparent click-hijack overlays at (x, y).
+     */
+    neutralizeTrapsAt(x: number, y: number) {
+      const vpArea = Math.max(1, window.innerWidth * window.innerHeight);
+      const list = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(x, y) : [];
+      const cleared: string[] = [];
+      for (const el of list.slice(0, 8)) {
+        if (!(el instanceof HTMLElement)) continue;
+        const tag = el.tagName.toLowerCase();
+        if (tag === 'html' || tag === 'body' || tag === 'video' || tag === 'canvas') continue;
+        const st = getComputedStyle(el);
+        if (st.pointerEvents === 'none') continue;
+        const pos = st.position;
+        if (pos !== 'fixed' && pos !== 'absolute' && pos !== 'sticky') continue;
+        const opacity = Number.parseFloat(st.opacity || '1');
+        const bg = (st.backgroundColor || '').replace(/\s+/g, '');
+        const bgTransparent =
+          !bg || bg === 'transparent' || bg === 'rgba(0,0,0,0)' || /rgba\([^)]*,0(?:\.0+)?\)/.test(bg);
+        const r = el.getBoundingClientRect();
+        const cov = (r.width * r.height) / vpArea;
+        const z = Number.parseInt(st.zIndex, 10) || 0;
+        const hasVisibleText = (el.textContent || '').trim().length > 0 && opacity > 0.08;
+        const hasMedia = !!el.querySelector('video, canvas');
+        const isTrap =
+          !hasMedia &&
+          (opacity <= 0.08 || (bgTransparent && !hasVisibleText)) &&
+          (cov >= 0.3 || (cov >= 0.12 && z >= 1000) || (z >= 50 && tag === 'a'));
+        if (!isTrap) continue;
+        el.style.setProperty('pointer-events', 'none', 'important');
+        el.style.setProperty('visibility', 'hidden', 'important');
+        cleared.push(api.describe(el));
+      }
+      return cleared;
     },
   };
 

@@ -8,6 +8,24 @@ import { roleOf, valueOf } from './ax';
 
 /** Limits: 20 frames, depth 5, minimum 10×10 px, ad frames skipped; 10 s per capture command. */
 export const FRAME_LIMITS = { maxFrames: 20, maxDepth: 5, minSize: 10 };
+
+/**
+ * Media-aware ad-frame capture rule:
+ * Skip small tracking/banner ad frames, but capture ad-flagged frames that are player-sized (>= 320x180)
+ * or cover >= 30% of the viewport (interstitial modals with close buttons or misclassified video embeds).
+ */
+export function shouldCaptureAdFrame(
+  box: { width: number; height: number } | null,
+  viewport: { width: number; height: number } | null,
+): boolean {
+  if (!box) return false;
+  if (box.width >= 320 && box.height >= 180) return true;
+  if (viewport && viewport.width > 0 && viewport.height > 0) {
+    const coverage = (box.width * box.height) / (viewport.width * viewport.height);
+    if (coverage >= 0.3) return true;
+  }
+  return false;
+}
 export const CAPTURE_COMMAND_TIMEOUT_MS = 10_000;
 const MAX_FIELD_LOOKUPS = 300;
 
@@ -184,7 +202,7 @@ async function viewportOf(cdp: CdpPort): Promise<Viewport | null> {
 }
 
 /** Decides which frames are captured, fetching owner & box geometry in parallel across sibling frames. */
-async function planFrames(cdp: CdpPort, frames: FrameRecord[]): Promise<FrameCapture[]> {
+async function planFrames(cdp: CdpPort, frames: FrameRecord[], viewport: Viewport | null): Promise<FrameCapture[]> {
   const byId = new Map(frames.map(f => [f.frameId, f]));
   const probed = new Map<
     string,
@@ -205,7 +223,7 @@ async function planFrames(cdp: CdpPort, frames: FrameRecord[]): Promise<FrameCap
       } catch {
         // Owner left the parent DOM.
       }
-      if (ownerBackendNodeId !== null && !frame.adFrame && frame.depth <= FRAME_LIMITS.maxDepth) {
+      if (ownerBackendNodeId !== null && frame.depth <= FRAME_LIMITS.maxDepth) {
         try {
           const { model } = await cdp.send<{ model: { width: number; height: number } }>(
             parentRecord.sessionId,
@@ -248,7 +266,7 @@ async function planFrames(cdp: CdpPort, frames: FrameRecord[]): Promise<FrameCap
       skip('inside a frame that was not captured');
       continue;
     }
-    if (frame.adFrame) {
+    if (frame.adFrame && !shouldCaptureAdFrame(info?.box ?? null, viewport)) {
       skip('ad frame (skipped by policy)');
       continue;
     }
@@ -319,10 +337,10 @@ export async function captureTier1(
   const start = performance.now();
   const frames = await topology.frames();
   await Promise.all([...new Set(frames.map(f => f.sessionId))].map(s => enableDomains(cdp, s, state.enabledSessions)));
-  const planned = await planFrames(cdp, frames);
+  const viewport = await viewportOf(cdp);
+  const planned = await planFrames(cdp, frames, viewport);
   const layoutPromise = captureLayout(cdp, planned, state);
-  const [viewport, layout] = await Promise.all([
-    viewportOf(cdp),
+  const [layout] = await Promise.all([
     layoutPromise,
     Promise.all(
       planned
