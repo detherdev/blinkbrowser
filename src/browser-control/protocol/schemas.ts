@@ -217,6 +217,13 @@ export const ClearOverlayArgsSchema = z.strictObject({
     .describe('Viewport CSS pixels to inspect and clear transparent trap overlays at'),
 });
 
+export const ReadNetworkJsonArgsSchema = z.strictObject({
+  ...readCommon,
+  urlContains: z.string().optional().describe('Case-insensitive substring filter on request URL'),
+  includeBodies: z.boolean().optional().describe('Include parsed JSON response bodies (default false: metadata only)'),
+  limit: z.number().int().min(1).max(20).optional().describe('Maximum recent JSON payloads to return (default 5)'),
+});
+
 export const AskUserArgsSchema = z.strictObject({
   tabId: readCommon.tabId,
   message: z.string().min(1).max(2000),
@@ -247,6 +254,7 @@ export type HandleDialogArgs = z.infer<typeof HandleDialogArgsSchema>;
 export type UploadArgs = z.infer<typeof UploadArgsSchema>;
 export type InspectMediaArgs = z.infer<typeof InspectMediaArgsSchema>;
 export type ClearOverlayArgs = z.infer<typeof ClearOverlayArgsSchema>;
+export type ReadNetworkJsonArgs = z.infer<typeof ReadNetworkJsonArgsSchema>;
 export type AskUserArgs = z.infer<typeof AskUserArgsSchema>;
 
 export function isRefTarget(target: Target): target is RefTarget {
