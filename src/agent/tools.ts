@@ -27,6 +27,7 @@ const GROUPS: Record<string, AgentTool['group']> = {
   screenshot: 'reading',
   wait: 'reading',
   inspect_media: 'reading',
+  read_network_json: 'reading',
   click: 'acting',
   clear_overlay: 'acting',
   set: 'acting',

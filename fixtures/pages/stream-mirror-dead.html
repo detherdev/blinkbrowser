@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mirror 1 — Dead 404 Stream</title>
+  </head>
+  <body>
+    <h1>Mirror 1</h1>
+    <video id="dead-video" width="640" height="360" muted playsinline></video>
+    <p id="msg">Loading stream...</p>
+    <script>
+      fetch('/fixtures/nonexistent-live-stream.m3u8').catch(() => {});
+    </script>
+  </body>
+</html>

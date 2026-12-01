@@ -71,6 +71,10 @@ function toolGuide(tools: string[]): string {
     lines.push('- find locates elements by role, name or text in the latest observation, without a full outline.');
   if (has('read')) lines.push('- read returns a page or an element as Markdown, for reading text.');
   if (has('fill_form')) lines.push('- fill_form sets several fields in order and can activate a submit control.');
+  if (has('read_network_json'))
+    lines.push(
+      '- read_network_json reads captured JSON API payloads directly from the tab network tap for fast extraction.',
+    );
   if (has('inspect_media'))
     lines.push(
       '- inspect_media deterministically verifies HTML5 <video> playback across frames (live_playing vs ad_playing, paused_ready, or dead_or_decoy) and HLS/DASH stream health.',

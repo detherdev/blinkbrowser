@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Store A — Price Fixture</title></head>
+  <body>
+    <h1>Store A</h1>
+    <div id="catalog"></div>
+    <script>
+      const payload = { store: 'Store A', product: 'Mechanical Keyboard', price: 119.99, inStock: true, shippingDays: 3 };
+      document.getElementById('catalog').textContent = JSON.stringify(payload);
+    </script>
+  </body>
+</html>
