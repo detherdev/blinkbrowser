@@ -6,6 +6,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
+import { isCloudEndpoint } from './catalogue';
 
 export type ProviderKind =
   | 'anthropic'
@@ -238,7 +239,7 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       // Ollama, LM Studio, OpenRouter and any other OpenAI-compatible server: chat completions at the base URL.
       const accounting = kind === 'openrouter' ? usageAccounting(fetch ?? globalThis.fetch) : null;
       const openai = createOpenAI({
-        apiKey: apiKey || kind,
+        apiKey: apiKey || (isCloudEndpoint(kind, spec.baseUrl) ? '' : kind),
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
         ...(kind === 'openrouter' || isVercelAiGateway(kind, spec.baseUrl)
           ? { headers: { 'HTTP-Referer': 'https://github.com/detherdev/blinkbrowser', 'X-Title': 'Citrus Browser' } }
