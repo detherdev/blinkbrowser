@@ -88,7 +88,7 @@ export function Activity({ rows, phase, start, end }: { rows: ToolRow[]; phase?:
       {detailLabel ? <span className="min-w-0 truncate text-xs text-nb-muted">· {detailLabel}</span> : null}
     </>
   ) : (
-    <span className="text-xs text-nb-muted">{t('activity.worked', { time })}</span>
+    <span className="text-[11.5px] text-nb-muted/70">{t('activity.worked', { time })}</span>
   );
   return (
     <div className="flex flex-col gap-1" data-role="activity">

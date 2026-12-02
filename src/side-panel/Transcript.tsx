@@ -116,7 +116,7 @@ export function Transcript({
           const el = e.currentTarget;
           setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
         }}>
-        <ol className="flex flex-col gap-6" aria-label={t('panel.transcript')} data-role="transcript">
+        <ol className="flex flex-col gap-5 pb-2" aria-label={t('panel.transcript')} data-role="transcript">
           {items.map((item, i) => (
             <li key={item.id}>
               <ItemView
@@ -448,7 +448,7 @@ function RunView({
       )}
       {/* Model, tokens and cost stay in the conversation's record and are not shown for now. */}
       {settled && streaming?.id !== last.id ? (
-        <div className="-ml-1 flex items-center gap-0.5">
+        <div className="-ml-1 flex items-center gap-0.5 opacity-60 transition-opacity focus-within:opacity-100 hover:opacity-100">
           {answer ? <CopyButton text={answer} /> : null}
           <Time at={last.at} now={now} />
         </div>
