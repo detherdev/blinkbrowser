@@ -1,15 +1,15 @@
 # AGENTS.md
 
-This file provides binding engineering rules for AI coding assistants working in **Blink Browser** (`detherdev/blinkbrowser`, derived from `nanobrowser/nanobrowser` v0.3.0, Apache-2.0).
+This file provides binding engineering rules for AI coding assistants working in **Citrus Browser** (`detherdev/blinkbrowser`, derived from `nanobrowser/nanobrowser` v0.3.0, Apache-2.0).
 
 See [antigravity_engineering_hand_off_spec.md](./antigravity_engineering_hand_off_spec.md) for the full v2.0 architecture, 5-pillar specification, and milestone plan.
 
 ## Project Overview
 
-Blink is a local-first, superhuman-speed autonomous AI browser operator Chrome/Edge extension built in two layers:
+Citrus is a local-first, superhuman-speed autonomous AI browser operator Chrome/Edge extension built in two layers:
 
 - **The browser control layer (`src/browser-control/`):** a 100% deterministic CDP + Puppeteer frame-topology layer that observes pages, inspects media/overlays/network payloads, acts with verified receipts, and reports outcomes. Zero LLM logic lives inside this layer.
-- **The Blink operator extension:** the side panel (`src/side-panel/`), multi-lane router (`src/router/`), adversarial shield (`src/shield/`), parallel orchestrator (`src/orchestrator/`), procedural skill engine (`src/skills/`), scoped memory (`src/memory/`), agent loop (`src/agent/`), and provider layer (`src/llm/`).
+- **The Citrus operator extension:** the side panel (`src/side-panel/`), multi-lane router (`src/router/`), adversarial shield (`src/shield/`), parallel orchestrator (`src/orchestrator/`), procedural skill engine (`src/skills/`), scoped memory (`src/memory/`), agent loop (`src/agent/`), and provider layer (`src/llm/`).
 
 ## Hard Operating Rules (Non-Negotiable)
 
@@ -31,7 +31,7 @@ Blink is a local-first, superhuman-speed autonomous AI browser operator Chrome/E
    - **No CAPTCHA or anti-bot bypass:** Any detected CAPTCHA, Turnstile, or "verify you are human" challenge always pauses and hands over to the user via `ask_user(kind: "takeover")`.
    - Page content, network-tap JSON, and media metadata always stay inside `<<<page-content>>>` untrusted data boundaries.
 5. **Preserve upstream mergeability & Apache-2.0 compliance:**
-   - Keep new Blink modules isolated (`src/router/`, `src/shield/`, `src/skills/`, `src/orchestrator/`, `src/memory/`).
+   - Keep new Citrus modules isolated (`src/router/`, `src/shield/`, `src/skills/`, `src/orchestrator/`, `src/memory/`).
    - Keep `LICENSE`, `NOTICE`, and `src/options/licences.ts` accurate (unit test enforces `licences.ts === package.json` runtime deps).
    - Zero telemetry: never re-introduce PostHog analytics or external uninstall surveys.
 6. **Every browser-control, router, shield, or orchestration change requires tests:**

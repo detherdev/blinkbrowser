@@ -1,5 +1,6 @@
 // The panel's state, built only from the worker's events.
 import type { Conversation, LivePair, QueuedMessage, RunStatus } from '@src/store/types';
+import type { ComparisonRow, ExecutionGraph } from '@src/orchestrator';
 import type {
   AttachmentRef,
   ConversationSummary,
@@ -32,8 +33,10 @@ export interface PanelState {
   tabs: ScopeTab[];
   /** Files the worker made for the composer (a screenshot of the tab), oldest first; the app takes them. */
   attached: Array<{ ref: AttachmentRef; preview?: string }>;
-  /** Selections sent with "Ask Nanobrowser about this", oldest first; the app takes them. */
+  /** Selections sent with "Ask Citrus about this", oldest first; the app takes them. */
   selections: Array<{ text: string; url: string; title: string }>;
+  /** Live parallel candidate race or comparison board state streamed from the worker. */
+  executionGraph: { graph: ExecutionGraph; rows: ComparisonRow[] } | null;
 }
 
 export const INITIAL: PanelState = {
@@ -52,6 +55,7 @@ export const INITIAL: PanelState = {
   tabs: [],
   attached: [],
   selections: [],
+  executionGraph: null,
 };
 
 function upsert(entries: DisplayEntry[], entry: DisplayEntry): DisplayEntry[] {
@@ -91,6 +95,7 @@ export function reduce(state: PanelState, event: PanelEvent): PanelState {
         queue: event.queue,
         prompts: event.prompts,
         streaming: event.streaming ?? null,
+        executionGraph: event.executionGraph ?? null,
         error: null,
       };
     case 'message_start':
@@ -125,6 +130,13 @@ export function reduce(state: PanelState, event: PanelEvent): PanelState {
       return { ...state, history: event.items };
     case 'tabs':
       return { ...state, tabs: event.tabs };
+    case 'execution_graph':
+      return {
+        ...state,
+        executionGraph: event.graph
+          ? { graph: event.graph, rows: event.rows ?? state.executionGraph?.rows ?? [] }
+          : null,
+      };
     case 'error':
       return { ...state, error: event.message };
     case 'selection':

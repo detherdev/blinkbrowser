@@ -1,4 +1,4 @@
-// Chrome MV3 implementation of TabPoolHost for Blink's parallel WorkerPool & CandidateRacer.
+// Chrome MV3 implementation of TabPoolHost for Citrus's parallel WorkerPool & CandidateRacer.
 // Manages collapsed Chrome Tab Groups (when tabGroups permission is granted) and syncs AdShieldController.
 import type { TabPoolHost } from '@src/orchestrator';
 
@@ -32,8 +32,8 @@ export class ChromeTabPoolHost implements TabPoolHost {
             : await chrome.tabs.group({ tabIds: [tabId] });
         if (resolvedGroupId !== undefined && chrome.tabGroups?.update) {
           await chrome.tabGroups.update(resolvedGroupId, {
-            title: `Blink · ${this.#workerTabs.size} running`,
-            color: 'cyan',
+            title: `Citrus · ${this.#workerTabs.size} running`,
+            color: 'orange',
             collapsed: true,
           });
         }

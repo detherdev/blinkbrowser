@@ -1,6 +1,7 @@
 // The panel protocol: one chrome.runtime Port per panel document, commands from the panel and events from the worker.
 // The panel never reads the stores itself; it draws what the worker sends.
 import type { ReasoningEffort } from '@src/llm/catalogue';
+import type { ComparisonRow, ExecutionGraph } from '@src/orchestrator';
 import type {
   Conversation,
   LivePair,
@@ -75,7 +76,17 @@ export type PanelCommand =
   /** "Screenshot of this tab": taken through the layer, answered with an `attached` event. */
   | { type: 'screenshot-tab'; tabId: number; conversationId: string | null }
   /** Voice input was used, for the usage counts. */
-  | { type: 'voice-used' };
+  | { type: 'voice-used' }
+  /** Brings a parallel worker / winning race tab into focus. */
+  | { type: 'focus-tab'; tabId: number }
+  /** Invokes a saved CompiledSkill directly at native CDP speed (0-LLM replay + Lane-1 self-heal). */
+  | {
+      type: 'run-skill';
+      tabId: number;
+      conversationId: string | null;
+      skillId: string;
+      params?: Record<string, string>;
+    };
 
 /** A tool row of the activity block. */
 export interface ToolRow {
@@ -213,11 +224,15 @@ export type PanelEventBody =
       streaming?: { id: string; text: string };
       /** The live pair from `storage.session`; absent when there is none and the panel makes one. */
       live?: LivePair;
+      /** Active or latest parallel race/comparison board restored from chrome.storage.session. */
+      executionGraph?: { graph: ExecutionGraph; rows: ComparisonRow[] };
     }
   | { type: 'queue'; items: QueuedMessage[]; returned?: QueuedMessage[] }
   | { type: 'usage'; turn: Usage; total: Usage }
   | { type: 'history'; items: ConversationSummary[] }
   | { type: 'tabs'; tabs: ScopeTab[] }
+  /** Live update for First-Winner Candidate Racing or Parallel Comparison Board. */
+  | { type: 'execution_graph'; graph: ExecutionGraph | null; rows?: ComparisonRow[] }
   /** Text the user selected with "Ask Nanobrowser about this": a quote chip in the composer. */
   | { type: 'selection'; text: string; url: string; title: string }
   /** A file the worker made for the composer (a screenshot of the tab), with a thumbnail. */

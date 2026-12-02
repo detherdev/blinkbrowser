@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Blink"
+    "message": "Citrus Browser"
   },
   "extDescription": {
     "message": "High-speed autonomous AI browser operator in your side panel"
   },
   "actionTitle": {
-    "message": "Open Blink"
+    "message": "Open Citrus Browser"
   },
   "commandOpenPanel": {
-    "message": "Open the Blink panel"
+    "message": "Open the Citrus Browser panel"
   },
   "menuAskAboutSelection": {
-    "message": "Ask Blink about this"
+    "message": "Ask Citrus Browser about this"
   }
 }
