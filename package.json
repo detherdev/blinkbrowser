@@ -22,7 +22,8 @@
     "autorun": "node fixtures/autorun.mjs",
     "install-chrome": "node fixtures/chrome.mjs install",
     "clean-chrome": "node fixtures/chrome.mjs clean",
-    "clean": "rimraf dist dist-zip .wxt .output"
+    "clean": "rimraf dist dist-zip .wxt .output",
+    "launch:citrus": "node fixtures/launch-citrus.mjs"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.123",
