@@ -8,7 +8,15 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 
 export type ProviderKind =
-  'anthropic' | 'openai' | 'gemini' | 'openai-compatible' | 'ollama' | 'lmstudio' | 'openrouter' | 'bedrock';
+  | 'anthropic'
+  | 'openai'
+  | 'gemini'
+  | 'vercel-ai-gateway'
+  | 'openai-compatible'
+  | 'ollama'
+  | 'lmstudio'
+  | 'openrouter'
+  | 'bedrock';
 
 /** Everything needed to call one model. The key is passed in; src/llm never reads storage. */
 export interface ModelSpec {
@@ -40,7 +48,19 @@ export const DEFAULT_BASE_URLS: Partial<Record<ProviderKind, string>> = {
   ollama: 'http://localhost:11434/v1',
   lmstudio: 'http://localhost:1234/v1',
   openrouter: 'https://openrouter.ai/api/v1',
+  'vercel-ai-gateway': 'https://ai-gateway.vercel.sh/v1',
 };
+
+/** Whether a provider config targets Vercel AI Gateway (either first-class kind or legacy openai-compatible preset). */
+export function isVercelAiGateway(kind: ProviderKind, baseUrl?: string): boolean {
+  if (kind === 'vercel-ai-gateway') return true;
+  if (kind !== 'openai-compatible' || !baseUrl) return false;
+  try {
+    return new URL(baseUrl).hostname.toLowerCase() === 'ai-gateway.vercel.sh';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The kinds that speak chat completions at a base URL. Their servers may refuse `reasoning_effort`, which the run's
@@ -51,6 +71,7 @@ export const CHAT_COMPLETIONS_KINDS: readonly ProviderKind[] = [
   'ollama',
   'lmstudio',
   'openrouter',
+  'vercel-ai-gateway',
 ];
 
 /**
@@ -144,8 +165,9 @@ export function bedrockProblem(baseUrl?: string, apiKey?: string): string | unde
  */
 export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): string | undefined {
   const fallback = DEFAULT_BASE_URLS[kind];
-  // OpenRouter's address is fixed: the card has no field for it.
+  // OpenRouter's and Vercel AI Gateway's addresses are fixed defaults unless a custom gateway URL is supplied.
   if (kind === 'openrouter') return fallback;
+  if (kind === 'vercel-ai-gateway') return (baseUrl?.trim() || fallback)?.replace(/\/+$/, '');
   const url = (baseUrl?.trim() || fallback)?.replace(/\/+$/, '');
   if (!url) return undefined;
   if (kind === 'ollama' || kind === 'lmstudio') return url.endsWith('/v1') ? url : `${url}/v1`;
@@ -218,7 +240,7 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       const openai = createOpenAI({
         apiKey: apiKey || kind,
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
-        ...(kind === 'openrouter'
+        ...(kind === 'openrouter' || isVercelAiGateway(kind, spec.baseUrl)
           ? { headers: { 'HTTP-Referer': 'https://github.com/detherdev/blinkbrowser', 'X-Title': 'Citrus Browser' } }
           : {}),
         // OpenRouter reports a request's cost in its usage when asked.

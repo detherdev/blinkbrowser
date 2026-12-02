@@ -3,7 +3,7 @@
 // src/llm from this page; settings are written through chrome.storage, with no worker command.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
+import { isCloudEndpoint, isVercelAiGateway, listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import {
@@ -36,6 +36,7 @@ export const KINDS: Array<{ kind: ProviderKind; label: string; needsKey: boolean
   { kind: 'anthropic', label: 'Anthropic', needsKey: true },
   { kind: 'openai', label: 'OpenAI', needsKey: true },
   { kind: 'gemini', label: 'Google Gemini', needsKey: true },
+  { kind: 'vercel-ai-gateway', label: 'Vercel AI Gateway', needsKey: true },
   { kind: 'openrouter', label: 'OpenRouter', needsKey: true },
   { kind: 'bedrock', label: 'AWS Bedrock', needsKey: true, baseUrl: 'us-east-1' },
   { kind: 'ollama', label: 'Ollama', needsKey: false, baseUrl: 'http://localhost:11434' },
@@ -51,18 +52,37 @@ const EMPTY_KEYS: Record<string, string> = {};
  * providers of their own.
  */
 const PRESETS: Array<{ id: string; label: string; baseUrl: string }> = [
-  { id: 'vercel-ai-gateway', label: 'Vercel AI Gateway', baseUrl: 'https://ai-gateway.vercel.sh/v1' },
   { id: 'xai', label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1' },
   { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
   { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
 ];
 
 /**
- * The Add a provider list: the vendors' own APIs (OpenAI, Anthropic, Google Gemini, then AWS Bedrock), with the
- * presets among them as providers of their own, then OpenRouter, the local servers and any other OpenAI-compatible
- * endpoint.
+ * The Add a provider list: the vendors' own APIs (OpenAI, Anthropic, Google Gemini, AWS Bedrock, Vercel AI Gateway),
+ * with the cloud presets, OpenRouter, local servers and any other OpenAI-compatible endpoint.
  */
-const VENDORS: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'bedrock'];
+const VENDORS: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'bedrock', 'vercel-ai-gateway'];
+
+const QUICK_ADD_PROVIDERS: Array<{ value: string; label: string; highlight?: boolean }> = [
+  { value: 'vercel-ai-gateway', label: 'Vercel AI Gateway', highlight: true },
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'xai', label: 'xAI Grok' },
+  { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'mistral', label: 'Mistral' },
+  { value: 'ollama', label: 'Ollama' },
+];
+
+const GATEWAY_POPULAR_MODELS = [
+  'google/gemini-2.5-flash',
+  'google/gemini-2.5-flash-lite',
+  'anthropic/claude-haiku-4.5',
+  'anthropic/claude-sonnet-4.5',
+  'openai/gpt-4.1-mini',
+  'openai/gpt-4.1',
+];
 const CHOICES: Array<{ value: string; label: string }> = [
   ...VENDORS.map(kind => ({ value: kind, label: kindInfo(kind).label })),
   ...PRESETS.map(p => ({ value: p.id, label: p.label })),
@@ -75,7 +95,11 @@ function kindInfo(kind: ProviderKind) {
 
 /** Whether a provider needs a key: its kind does, or it is a preset, a cloud service that always does. */
 function needsKey(provider: ProviderConfig): boolean {
-  return kindInfo(provider.kind).needsKey || PRESETS.some(p => p.baseUrl === provider.baseUrl);
+  return (
+    kindInfo(provider.kind).needsKey ||
+    isVercelAiGateway(provider.kind, provider.baseUrl) ||
+    PRESETS.some(p => p.baseUrl === provider.baseUrl)
+  );
 }
 
 function updateProvider(id: string, patch: Partial<ProviderConfig>): Promise<void> {
@@ -182,11 +206,30 @@ export function ProvidersSection() {
             ))}
           </Select>
         </label>
-        <QuickFastModelBar providers={providers} currentFast={settings.fastModel ?? null} />
+        <QuickFastModelBar
+          providers={providers}
+          currentFast={settings.fastModel ?? null}
+          onAddGateway={() => void add('vercel-ai-gateway')}
+        />
       </SettingsCard>
-      <VoiceCard />
       <SettingsCard title={t('settings.nav.providers')} className="flex flex-col gap-4">
         <Notice tone="ok">{t('models.keysNote')}</Notice>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-nb-muted">Quick add:</span>
+          {QUICK_ADD_PROVIDERS.map(item => (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => void add(item.value)}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium transition-colors ${
+                item.highlight
+                  ? 'border-nb-accent/60 bg-nb-accent/10 text-nb-accent hover:bg-nb-accent hover:text-white'
+                  : 'border-nb-border bg-nb-surface/60 text-nb-fg hover:border-nb-sky hover:bg-nb-surface'
+              }`}>
+              + {item.label}
+            </button>
+          ))}
+        </div>
         {providers.length ? (
           <ul className="divide-y divide-nb-border border-y border-nb-border">
             {providers.map(p => (
@@ -196,6 +239,7 @@ export function ProvidersSection() {
         ) : null}
         <AddProvider onAdd={choice => void add(choice)} />
       </SettingsCard>
+      <VoiceCard />
     </section>
   );
 }
@@ -296,22 +340,25 @@ function ChoiceMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [above, setAbove] = useState(false);
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const current = choices.find(c => c.value === value) ?? choices[0];
 
-  // Measured before the menu is painted: above when it does not fit below and there is more room above.
+  // Measured before the menu is painted: above when it does not fit below and there is more room above; clamp height to viewport.
   useLayoutEffect(() => {
     if (!open || !button.current || !menu.current) return;
     const box = button.current.getBoundingClientRect();
     const below = window.innerHeight - box.bottom;
-    setAbove(menu.current.offsetHeight + 8 > below && box.top > below);
+    const openAbove = menu.current.scrollHeight + 8 > below && box.top > below;
+    setAbove(openAbove);
+    setMaxHeight(Math.max(140, Math.floor((openAbove ? box.top : below) - 12)));
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -358,7 +405,8 @@ function ChoiceMenu({
               items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
             }
           }}
-          className={`absolute left-0 z-10 flex w-56 flex-col rounded-xl border border-nb-border bg-nb-bg p-1 text-sm shadow-pop ${above ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+          style={maxHeight ? { maxHeight } : undefined}
+          className={`absolute left-0 z-10 flex w-56 flex-col overflow-y-auto rounded-xl border border-nb-border bg-nb-bg p-1 text-sm shadow-pop ${above ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
           {choices.map(c => (
             <button
               key={c.value}
@@ -366,7 +414,7 @@ function ChoiceMenu({
               role="menuitemradio"
               aria-checked={c.value === value}
               data-value={c.value}
-              className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-left hover:bg-nb-surface focus-visible:bg-nb-surface focus-visible:outline-none"
+              className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1 text-left hover:bg-nb-surface focus-visible:bg-nb-surface focus-visible:outline-none"
               onClick={() => {
                 close();
                 onChoose(c.value);
@@ -399,7 +447,12 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const keys = useStorage(keysStorage, EMPTY_KEYS);
   const info = kindInfo(provider.kind);
-  const local = LOCAL_KINDS.has(provider.kind) || provider.kind === 'openai-compatible';
+  const gateway = isVercelAiGateway(provider.kind, provider.baseUrl);
+  const local = !isCloudEndpoint(provider.kind, provider.baseUrl);
+  const showBaseUrl =
+    LOCAL_KINDS.has(provider.kind) ||
+    (provider.kind === 'openai-compatible' && !gateway) ||
+    provider.kind === 'bedrock';
   const [newModel, setNewModel] = useState('');
   const [listed, setListed] = useState<ModelList>({ models: [], hidden: [] });
   const [showAll, setShowAll] = useState(false);
@@ -554,9 +607,23 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             {provider.kind === 'bedrock' ? (
               <span className="text-sm text-nb-muted">{t('models.bedrockKey')}</span>
             ) : null}
+            {gateway ? (
+              <span className="text-xs text-nb-muted">
+                Use a Vercel AI Gateway API key (<code className="font-mono">vck_…</code>) to access 500+ models via{' '}
+                <code className="font-mono">provider/model</code> or <code className="font-mono">vmc/&lt;slug&gt;</code>{' '}
+                virtual models.{' '}
+                <a
+                  href="https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-nb-link underline-offset-2 hover:underline">
+                  Get key ↗
+                </a>
+              </span>
+            ) : null}
           </Line>
         ) : null}
-        {local || provider.kind === 'bedrock' ? (
+        {showBaseUrl ? (
           <Line label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}>
             <Input
               aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}
@@ -626,6 +693,20 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
           {/* A name typed or picked is not kept until Add is pressed, which a user may not know. */}
           {newModel.trim() && !provider.models.some(m => m.name === newModel.trim()) ? (
             <p className="text-nb-muted">{t('models.addHint')}</p>
+          ) : null}
+          {gateway ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+              <span className="text-nb-muted">Popular Gateway models:</span>
+              {GATEWAY_POPULAR_MODELS.filter(m => !provider.models.some(x => x.name === m)).map(modelName => (
+                <button
+                  key={modelName}
+                  type="button"
+                  onClick={() => void addModel(modelName)}
+                  className="rounded-full border border-nb-border bg-nb-surface/60 px-2 py-0.5 font-mono text-[11px] text-nb-fg hover:border-nb-accent hover:bg-nb-surface">
+                  + {modelName}
+                </button>
+              ))}
+            </div>
           ) : null}
         </Line>
       </div>
@@ -923,22 +1004,39 @@ export function OriginFix({ kind }: { kind: ProviderKind }) {
 }
 
 const RECOMMENDED_FAST: Partial<Record<ProviderKind, string[]>> = {
+  'vercel-ai-gateway': [
+    'google/gemini-2.5-flash',
+    'google/gemini-2.5-flash-lite',
+    'openai/gpt-4.1-mini',
+    'anthropic/claude-haiku-4.5',
+  ],
   gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
   anthropic: ['claude-haiku-4-5-20251001'],
   openai: ['gpt-4.1-mini', 'gpt-4o-mini'],
+  openrouter: ['google/gemini-2.5-flash', 'openai/gpt-4.1-mini'],
 };
 
-/** One-click buttons to add a dedicated sub-second Fast Model (Lane 1) on an already-configured provider key. */
-function QuickFastModelBar({ providers, currentFast }: { providers: ProviderConfig[]; currentFast: ModelRef | null }) {
-  const suggestions = providers.flatMap(p =>
-    (RECOMMENDED_FAST[p.kind] ?? []).map(modelName => ({
+/** One-click buttons to add a dedicated sub-second Fast Model (Lane 1) on any configured provider (or Vercel AI Gateway). */
+function QuickFastModelBar({
+  providers,
+  currentFast,
+  onAddGateway,
+}: {
+  providers: ProviderConfig[];
+  currentFast: ModelRef | null;
+  onAddGateway: () => void;
+}) {
+  const hasGateway = providers.some(p => isVercelAiGateway(p.kind, p.baseUrl));
+  const suggestions = providers.flatMap(p => {
+    const key: ProviderKind = isVercelAiGateway(p.kind, p.baseUrl) ? 'vercel-ai-gateway' : p.kind;
+    return (RECOMMENDED_FAST[key] ?? []).map(modelName => ({
       provider: p,
       modelName,
       alreadyAdded: p.models.some(m => m.name === modelName),
       isSelected: currentFast?.providerId === p.id && currentFast?.model === modelName,
-    })),
-  );
-  if (!suggestions.length) return null;
+    }));
+  });
+  if (!suggestions.length && hasGateway) return null;
 
   const activate = async (provider: ProviderConfig, modelName: string) => {
     if (!provider.models.some(m => m.name === modelName)) {
@@ -963,6 +1061,14 @@ function QuickFastModelBar({ providers, currentFast }: { providers: ProviderConf
           {isSelected ? `✓ ${modelName}` : alreadyAdded ? `Use ${modelName}` : `+ Add ${modelName} (${provider.name})`}
         </button>
       ))}
+      {!hasGateway ? (
+        <button
+          type="button"
+          onClick={onAddGateway}
+          className="rounded-full border border-nb-accent/50 bg-nb-accent/10 px-2.5 py-1 font-medium text-nb-accent transition-colors hover:bg-nb-accent hover:text-white">
+          + Use Vercel AI Gateway key
+        </button>
+      ) : null}
     </div>
   );
 }

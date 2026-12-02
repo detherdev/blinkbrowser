@@ -28,7 +28,12 @@ export function factsFrom(record: Json): ApiFacts {
   const reasoning = obj(record.reasoning);
   const efforts = list(reasoning?.supported_efforts);
   const levels = list(obj(record.effort)?.supported_levels);
-  const modalities = list(record.input_modalities) ?? list(obj(record.architecture)?.input_modalities);
+  const modalities =
+    list(record.input_modalities) ??
+    list(obj(record.architecture)?.input_modalities) ??
+    list(obj(record.modalities)?.input);
+  const tags = list(record.tags);
+  const reasoningOptions = Array.isArray(record.reasoning_options) ? record.reasoning_options : undefined;
   const params = list(record.supported_parameters);
 
   const facts: ApiFacts = {};
@@ -55,6 +60,7 @@ export function factsFrom(record: Json): ApiFacts {
     record.supports_image_in,
     caps?.vision,
     modalities ? modalities.includes('image') : undefined,
+    tags ? tags.includes('vision') : undefined,
     capList ? capList.includes('vision') : undefined,
     record.type === 'vlm' ? true : record.type === 'llm' ? false : undefined,
   );
@@ -67,6 +73,7 @@ export function factsFrom(record: Json): ApiFacts {
     record.supports_reasoning,
     levels ? levels.length > 0 : undefined,
     efforts?.length || params?.includes('reasoning_effort') ? true : undefined,
+    tags?.includes('reasoning') || (reasoningOptions && reasoningOptions.length > 0) ? true : undefined,
     capList ? capList.includes('thinking') : undefined,
   );
   if (reasons !== undefined) facts.reasons = reasons;
