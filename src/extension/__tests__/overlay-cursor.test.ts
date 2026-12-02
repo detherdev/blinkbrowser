@@ -15,6 +15,7 @@ describe('CitrusCursor', () => {
     vi.stubGlobal('chrome', { scripting: { executeScript } });
 
     const cursor = new CitrusCursor();
+    cursor.explore(42, 'Exploring…');
     cursor.move(42, 320, 180, 'Click', true);
     cursor.status(42, 'Navigating…');
     cursor.clearTabs([42, 99]);
@@ -23,6 +24,7 @@ describe('CitrusCursor', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(calls).toEqual([
+      { tabId: 42, payload: { kind: 'explore', label: 'Exploring…' } },
       { tabId: 42, payload: { kind: 'move', x: 320, y: 180, label: 'Click', click: true } },
       { tabId: 42, payload: { kind: 'status', label: 'Navigating…' } },
       { tabId: 42, payload: { kind: 'off' } },

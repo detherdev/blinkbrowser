@@ -47,6 +47,9 @@ function dialogOpen(session: Session, tabId: number): boolean {
 }
 
 const CURSOR_LABELS: Record<string, string> = {
+  snapshot: 'Scanning page…',
+  read: 'Reading…',
+  find: 'Searching page…',
   click: 'Click',
   hover: 'Hover',
   set: 'Typing',
@@ -54,8 +57,9 @@ const CURSOR_LABELS: Record<string, string> = {
   fill_form: 'Filling form',
   clear_overlay: 'Cleared trap',
   navigate: 'Navigating…',
-  scroll: 'Scrolling',
+  scroll: 'Scrolling…',
   inspect_media: 'Checking video…',
+  wait: 'Waiting…',
 };
 
 /** The loop's view of a session (src/agent/ports.ts). Fades border/overlays for screenshots and drives live Citrus cursor. */
@@ -69,8 +73,12 @@ export function layerPort(session: Session, border?: Pick<PageBorder, 'around'>,
             ? (session.controller.registry.get((args.target as { ref: string }).ref)?.tabId ?? session.activeTabId)
             : session.activeTabId;
 
-      if (cursor && targetTab !== null && ['navigate', 'scroll', 'inspect_media', 'fill_form'].includes(tool)) {
-        cursor.status(targetTab, CURSOR_LABELS[tool] ?? tool);
+      if (
+        cursor &&
+        targetTab !== null &&
+        ['snapshot', 'read', 'find', 'navigate', 'scroll', 'inspect_media', 'fill_form', 'wait'].includes(tool)
+      ) {
+        cursor.explore(targetTab, CURSOR_LABELS[tool] ?? tool);
       }
 
       const run = () => session.call(tool, args, { signal });
@@ -87,6 +95,8 @@ export function layerPort(session: Session, border?: Pick<PageBorder, 'around'>,
         const pt = (resolved.data as { point?: { x?: number; y?: number } } | undefined)?.point;
         if (pt && typeof pt.x === 'number' && typeof pt.y === 'number') {
           cursor.move(targetTab, pt.x, pt.y, CURSOR_LABELS[tool] ?? tool, tool === 'click' || tool === 'clear_overlay');
+        } else if (tool === 'navigate' || tool === 'scroll') {
+          cursor.explore(targetTab, tool === 'navigate' ? 'Scanning page…' : 'Reading…');
         }
       }
       return resolved;

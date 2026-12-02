@@ -1685,6 +1685,7 @@ export class RunManager {
         if (active?.runId === runId) active.loop = loop;
         loopRef = loop;
         loop.hasSteering = () => (this.#queues.get(conversationId)?.length ?? 0) > 0;
+        if (session.activeTabId !== null) this.cursor.explore(session.activeTabId, 'Exploring…');
         end = await loop.run();
         record.turns += end.turns;
         record.usage = addUsage(record.usage, end.usage);
