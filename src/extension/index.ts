@@ -1,5 +1,6 @@
 // The product's wiring in the service worker. Listener registration stays synchronous at worker start.
-import './panel';
+import { openPanel } from './panel';
+import { listenForFloatingBar } from './floating-bar';
 import { addFirstShortcuts } from './first-run';
 import { listenForPanels } from './panel-port';
 import { RunManager } from './run-manager';
@@ -14,6 +15,7 @@ import { DATA_REQUEST } from '@src/ui/protocol';
 export const runManager = new RunManager();
 listenForPanels(runManager);
 listenForSelections(runManager);
+listenForFloatingBar(tabId => openPanel(tabId));
 // The watchdog alarm only wakes the worker; starting it is what restores an unfinished run.
 // The welcome page and the first shortcut on install. Unattended check builds are installed on every run, so they
 // skip both.

@@ -7,6 +7,8 @@
 import { controllerReady } from '@src/extension/layer';
 import { createAgentSession } from '@src/extension/agent-session';
 import { ChromeTabPoolHost } from '@src/extension/orchestrator-host';
+import { CitrusCursor } from '@src/extension/cursor';
+import { closeFloatingBar, openFloatingBar } from '@src/extension/floating-bar';
 import { runCandidateRace, runParallelCompare } from '@src/extension/parallel-runtime';
 import { sessionToReplayPort } from '@src/extension/skill-runtime';
 import { SessionGraphStore } from '@src/orchestrator';
@@ -14,7 +16,7 @@ import { replaySkill } from '@src/skills';
 import type { CompiledSkill } from '@src/skills';
 import { FIXTURE_CROSS_ORIGIN, FIXTURE_ORIGIN, FIXTURE_PORT } from '../fixtures-config';
 import { defineCheck } from './registry';
-import { assert, withTab } from './helpers';
+import { assert, sleep, withTab } from './helpers';
 
 async function runSpeedBenchmark() {
   return withTab('about:blank', async tab => {
@@ -357,5 +359,58 @@ defineCheck({
     const parallelCompare = await runParallelCompareBenchmark();
     const skillReplay = await runSkillReplayBenchmark();
     return { speed, adMaze, parallelRace, parallelCompare, skillReplay };
+  },
+});
+
+defineCheck({
+  name: 'citrus-overlay-cursor',
+  title: 'Citrus Floating Command Bar & Visual Cursor',
+  description:
+    'Mounts the on-page floating command bar and fast Citrus cursor, verifies closed Shadow DOM isolation from browser-control snapshots, and captures a visual screenshot.',
+  async run() {
+    return withTab(`${FIXTURE_ORIGIN}/slow-beacon-spa.html`, async tab => {
+      const controller = await controllerReady;
+      const session = createAgentSession(controller);
+      const cursor = new CitrusCursor();
+      try {
+        await session.share(tab.tabId);
+        await openFloatingBar(tab.tabId);
+        await sleep(300);
+        cursor.move(tab.tabId, 160, 210, 'Click', true);
+        await sleep(250);
+
+        // Verify both overlays exist on documentElement with aria-hidden="true"
+        const [domCheck] = await chrome.scripting.executeScript({
+          target: { tabId: tab.tabId },
+          func: () => ({
+            hasBar: Boolean(document.querySelector('[data-citrus-floating-bar][aria-hidden="true"]')),
+            hasCursor: Boolean(document.querySelector('[data-citrus-cursor][aria-hidden="true"]')),
+          }),
+        });
+        assert(domCheck?.result?.hasBar, 'floating command bar should be mounted with aria-hidden="true"');
+        assert(domCheck?.result?.hasCursor, 'Citrus visual cursor should be mounted with aria-hidden="true"');
+
+        // Verify browser-control snapshot stays 100% blind to both closed Shadow DOM overlays
+        const snap = await session.call('snapshot', { tabId: tab.tabId });
+        assert(snap.ok, `snapshot failed: ${snap.text}`);
+        assert(
+          !(snap.text ?? '').includes('Ask Citrus to navigate') && !(snap.text ?? '').includes('Citrus Command Bar'),
+          `floating bar leaked into browser-control snapshot:\n${snap.text}`,
+        );
+
+        await chrome.tabs.update(tab.tabId, { active: true });
+        await sleep(200);
+        const activeTabInfo = await chrome.tabs.get(tab.tabId);
+        const image = await chrome.tabs.captureVisibleTab(activeTabInfo.windowId, { format: 'png' });
+
+        await closeFloatingBar(tab.tabId);
+        cursor.clear(tab.tabId);
+        return { isolatedFromSnapshot: true, image };
+      } finally {
+        await closeFloatingBar(tab.tabId).catch(() => undefined);
+        cursor.clear(tab.tabId);
+        await controller.closeSession(session);
+      }
+    });
   },
 });

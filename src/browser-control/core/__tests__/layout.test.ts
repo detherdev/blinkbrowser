@@ -4,7 +4,7 @@ import { RefRegistry } from '../refs';
 import type { Capture } from '../perception/capture';
 import { buildObservation } from '../perception/observe';
 import { decodeLayout } from '../perception/outline';
-import { digestText } from '../perception/layout';
+import { OPERATOR_OVERLAY_ATTR, decodeSnapshot, digestText, type RawSnapshot } from '../perception/layout';
 import { changedSources } from '../interaction/resolve';
 
 const load = (page: string): Capture =>
@@ -89,5 +89,107 @@ describe('tier 2: layout snapshot', () => {
       .map(l => l.trim());
     expect(lines).toContain('[e3] textbox "Full name" (required) = "Ada Lovelace"');
     expect(lines.some(l => /clickable "Shipping details/.test(l))).toBe(false);
+  });
+
+  it('excludes internal Citrus operator overlays and their closed shadow descendants from snapshots', () => {
+    const raw: RawSnapshot = {
+      strings: [
+        '',
+        'http://example.test/',
+        'F1',
+        'HTML',
+        'BODY',
+        'BUTTON',
+        'DIV',
+        OPERATOR_OVERLAY_ATTR,
+        'INPUT',
+        '#document-fragment',
+        'closed',
+        'pointer',
+        'block',
+        'visible',
+        '1',
+        'auto',
+      ],
+      documents: [
+        {
+          documentURL: 1,
+          frameId: 2,
+          nodes: {
+            parentIndex: [-1, 0, 1, 0, 3, 4],
+            nodeType: [1, 1, 1, 1, 11, 1],
+            nodeName: [3, 4, 5, 6, 9, 8],
+            backendNodeId: [10, 11, 12, 13, 14, 15],
+            attributes: [[], [], [], [7, 0], [], []],
+            shadowRootType: { index: [4], value: [10] },
+            isClickable: { index: [2, 5] },
+          },
+          layout: {
+            nodeIndex: [2, 5],
+            styles: [
+              [12, 13, 14, 11, 15, 15, 15, 15, 15, 15],
+              [12, 13, 14, 11, 15, 15, 15, 15, 15, 15],
+            ],
+            bounds: [
+              [10, 10, 120, 32],
+              [100, 16, 400, 44],
+            ],
+          },
+        },
+      ],
+    };
+    const [doc] = decodeSnapshot(raw);
+    expect(doc.excludedBackendIds?.has(13)).toBe(true);
+    expect(doc.excludedBackendIds?.has(15)).toBe(true);
+    expect(doc.excludedBackendIds?.has(12)).toBe(false);
+
+    const capture: Capture = {
+      tabId: 1,
+      url: 'http://example.test/',
+      title: 'Test',
+      ms: 1,
+      viewport: { scrollX: 0, scrollY: 0, width: 1280, height: 720, contentWidth: 1280, contentHeight: 720 },
+      layout: { '': raw },
+      frames: [
+        {
+          frameId: 'F1',
+          parentFrameId: undefined,
+          sessionId: undefined,
+          loaderId: 'L1',
+          url: 'http://example.test/',
+          depth: 0,
+          adFrame: false,
+          ownerBackendNodeId: null,
+          status: 'captured',
+          fields: {},
+          nodes: [
+            { nodeId: '1', ignored: false, role: { type: 'role', value: 'RootWebArea' }, childIds: ['2', '3'] },
+            {
+              nodeId: '2',
+              ignored: false,
+              role: { type: 'role', value: 'button' },
+              name: { type: 'computedString', value: 'Real Page Button' },
+              backendDOMNodeId: 12,
+            },
+            {
+              nodeId: '3',
+              ignored: true,
+              backendDOMNodeId: 13,
+              childIds: ['4'],
+            },
+            {
+              nodeId: '4',
+              ignored: false,
+              role: { type: 'role', value: 'textbox' },
+              name: { type: 'computedString', value: 'Citrus Command Bar' },
+              backendDOMNodeId: 15,
+            },
+          ],
+        },
+      ],
+    };
+    const obs = observe(capture);
+    expect(obs.body).toContain('Real Page Button');
+    expect(obs.body).not.toContain('Citrus Command Bar');
   });
 });

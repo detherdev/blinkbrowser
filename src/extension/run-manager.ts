@@ -47,6 +47,8 @@ import type { AttachmentRef, PanelCommand, PanelEventBody } from '@src/ui/protoc
 import { createAgentSession, layerPort } from './agent-session';
 import { TabScope } from './bindings';
 import { PageBorder, injectBorder, listenForBorder } from './border';
+import { CitrusCursor } from './cursor';
+import { openFloatingBar } from './floating-bar';
 import { addPromptRoute, controllerReady } from './layer';
 import { Permissions } from './permissions';
 import { PromptBroker } from './prompt-broker';
@@ -106,6 +108,8 @@ export class RunManager {
   readonly scope: TabScope;
   /** The glow on the pages a working run acts on. */
   readonly border: PageBorder;
+  /** Live fast Citrus cursor showing pointer movement & clicks on the active page. */
+  readonly cursor = new CitrusCursor();
   /** MV3 declarativeNetRequest ad/pop-under shield scoped to Citrus agent tabs by default. */
   readonly shield = new AdShieldController();
   /** Durable chrome.storage.session backing for active parallel execution graphs. */
@@ -649,6 +653,9 @@ export class RunManager {
         }
         return;
       }
+      case 'open-floating-bar':
+        await openFloatingBar(command.tabId);
+        return;
       case 'run-skill':
         return this.#runSkillCommand(connection, command);
       case 'open': {
@@ -1660,7 +1667,7 @@ export class RunManager {
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
-          layer: layerPort(session, this.border),
+          layer: layerPort(session, this.border, this.cursor),
           host: this.#host(conversationId, session),
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
@@ -1704,6 +1711,7 @@ export class RunManager {
         if (endOf(record.status, record.outcome) === 'success') {
           void ratingStorage.set(u => afterFinishedRun(u, new Date(), conversationId)).catch(() => undefined);
         }
+        this.cursor.clearTabs(record.tabs);
         this.#runs.delete(conversationId);
         this.#records.delete(conversationId);
         this.broker.withdrawAll(conversationId);
