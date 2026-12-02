@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Blink"
+    "message": "Citrus Browser"
   },
   "extDescription": {
     "message": "在側邊面板中高速運作的自主 AI 瀏覽器操作員"
   },
   "actionTitle": {
-    "message": "開啟 Blink"
+    "message": "開啟 Citrus Browser"
   },
   "commandOpenPanel": {
-    "message": "開啟 Blink 面板"
+    "message": "開啟 Citrus Browser 面板"
   },
   "menuAskAboutSelection": {
-    "message": "向 Blink 詢問此內容"
+    "message": "向 Citrus Browser 詢問此內容"
   }
 }

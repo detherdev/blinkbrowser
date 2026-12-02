@@ -6,6 +6,7 @@ import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
 import { toolsForRun } from '@src/agent/tools';
+import { PARALLEL_AGENT_TOOLS } from '@src/agent/parallel-tools';
 import { toDisplay } from '@src/agent/display';
 import {
   activeBranch,
@@ -69,6 +70,12 @@ import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel,
 import { endOf } from './analytics-payload';
 import { AdShieldController } from '@src/shield';
 import { formatMemoryBlock, getOperatorMemory, selectRelevantMemory } from '@src/memory';
+import { SessionGraphStore } from '@src/orchestrator';
+import type { ComparisonRow, ExecutionGraph } from '@src/orchestrator';
+import { getSkill, listSkills, findSkillsByDomain, replaySkill } from '@src/skills';
+import { ChromeTabPoolHost } from './orchestrator-host';
+import { runCandidateRace, runParallelCompare } from './parallel-runtime';
+import { createLane1StepResolver, matchCompiledSkill, sessionToReplayPort } from './skill-runtime';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -97,8 +104,14 @@ export class RunManager {
   readonly scope: TabScope;
   /** The glow on the pages a working run acts on. */
   readonly border: PageBorder;
-  /** MV3 declarativeNetRequest ad/pop-under shield scoped to Blink agent tabs by default. */
+  /** MV3 declarativeNetRequest ad/pop-under shield scoped to Citrus agent tabs by default. */
   readonly shield = new AdShieldController();
+  /** Durable chrome.storage.session backing for active parallel execution graphs. */
+  readonly graphStore = new SessionGraphStore();
+  /** Collapsed tab-group worker pool host, synced with AdShieldController. */
+  readonly tabPool: ChromeTabPoolHost;
+  /** Latest comparison rows per conversation (restored alongside SessionGraphStore on reconnect). */
+  #comparisonRows = new Map<string, ComparisonRow[]>();
   /** Messages typed while the agent works: one queue per conversation, in the worker. */
   #queues = new Map<string, QueuedMessage[]>();
   /** The open panels, for what goes to one tab's panel only (a selection). */
@@ -112,6 +125,9 @@ export class RunManager {
   #returned = new Map<string, QueuedMessage[]>();
 
   constructor() {
+    this.tabPool = new ChromeTabPoolHost({
+      onWorkerTabsChanged: () => this.#syncShield(),
+    });
     this.scope = new TabScope({
       blocked: () => this.permissions.blockedSites(),
       changed: (conversationId, added, removed) => void this.#scopeChanged(conversationId, added, removed),
@@ -154,7 +170,8 @@ export class RunManager {
 
   async #syncShield(): Promise<void> {
     const settings = (await settingsStorage.get().catch(() => DEFAULT_SETTINGS)) ?? DEFAULT_SETTINGS;
-    await this.shield.sync(settings.adShieldScope, await this.scope.scopedTabs()).catch(() => undefined);
+    const combined = [...new Set([...(await this.scope.scopedTabs()), ...this.tabPool.activeWorkerTabs()])];
+    await this.shield.sync(settings.adShieldScope, combined).catch(() => undefined);
   }
 
   /** The scope changed: the panels get the new list, and a session in a run gains or loses the tab. */
@@ -590,6 +607,15 @@ export class RunManager {
       case 'unshare-tab':
         await this.scope.remove(command.conversationId, command.tabId);
         return;
+      case 'focus-tab': {
+        const tab = await chrome.tabs.update(command.tabId, { active: true }).catch(() => null);
+        if (tab?.windowId !== undefined) {
+          await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+        }
+        return;
+      }
+      case 'run-skill':
+        return this.#runSkillCommand(connection, command);
       case 'open': {
         // A conversation with tabs of its own is shown there: the panel brings its first tab to the front, and a panel
         // on that tab that shows another conversation goes back to it. This panel stays as it is.
@@ -796,6 +822,7 @@ export class RunManager {
     const live = await getLive(conversationId);
     const branch = await activeBranch(conversationId);
     const run = await getRun(conversationId);
+    const savedGraph = await this.graphStore.loadGraph(conversationId).catch(() => null);
     return {
       type: 'snapshot',
       conversation,
@@ -807,6 +834,9 @@ export class RunManager {
       prompts: this.broker.promptsOf(conversationId),
       streaming: this.journal.streaming(conversationId),
       ...(live ? { live } : {}),
+      ...(savedGraph
+        ? { executionGraph: { graph: savedGraph, rows: this.#comparisonRows.get(conversationId) ?? [] } }
+        : {}),
     };
   }
 
@@ -1015,6 +1045,12 @@ export class RunManager {
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
+    if (call.toolName === 'race_candidates') {
+      return this.#runRaceCandidatesTool(conversationId, (call.input ?? {}) as Record<string, unknown>, signal);
+    }
+    if (call.toolName === 'compare_pages') {
+      return this.#runComparePagesTool(conversationId, (call.input ?? {}) as Record<string, unknown>, signal);
+    }
     if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const args = (call.input ?? {}) as Record<string, unknown>;
     const check = checkSave(args);
@@ -1083,6 +1119,244 @@ export class RunManager {
     };
   }
 
+  async #runRaceCandidatesTool(
+    conversationId: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<{ text: string; isError: boolean }> {
+    const urls = Array.isArray(args.urls) ? args.urls.filter((u): u is string => typeof u === 'string') : [];
+    const objective =
+      typeof args.objective === 'string' && args.objective.trim() ? args.objective.trim() : 'Find live winner';
+    const mode = args.mode === 'page' ? 'page' : 'media';
+    const maxConcurrency = typeof args.maxConcurrency === 'number' ? args.maxConcurrency : 3;
+    if (urls.length < 2) {
+      return {
+        text: 'error INVALID_ARGUMENT\nrace_candidates requires at least 2 valid http/https URLs.',
+        isError: true,
+      };
+    }
+    const controller = await controllerReady;
+    await this.permissions.ready();
+    const emitGraph = (graph: ExecutionGraph, rows: ComparisonRow[]) => {
+      this.#comparisonRows.set(conversationId, rows);
+      this.emit(conversationId, { type: 'execution_graph', graph, rows });
+    };
+    const outcome = await runCandidateRace({
+      runId: conversationId,
+      urls,
+      objective,
+      mode,
+      maxConcurrency,
+      host: this.tabPool,
+      store: this.graphStore,
+      controller,
+      blockedSites: this.permissions.blockedSites(),
+      signal,
+      onGraphUpdate: emitGraph,
+    });
+    emitGraph(outcome.graph, []);
+    if (outcome.won && outcome.winner?.tabId !== undefined) {
+      await this.scope.add(conversationId, outcome.winner.tabId, 'agent').catch(() => undefined);
+      const session = this.#sessions.get(conversationId);
+      if (session && !session.hasTab(outcome.winner.tabId)) {
+        await session.share(outcome.winner.tabId).catch(() => undefined);
+      }
+      return {
+        text: `race_candidates · WINNER promoted: ${outcome.winner.startUrl} (tabId ${outcome.winner.tabId}) in ${outcome.totalElapsedMs}ms. All other candidates were aborted and closed.\nResult: ${JSON.stringify(outcome.winner.result ?? {})}`,
+        isError: false,
+      };
+    }
+    const summary = outcome.graph.jobs
+      .map(j => `- ${j.startUrl}: ${j.status}${j.error ? ` (${j.error})` : ''}`)
+      .join('\n');
+    return {
+      text: `race_candidates · No live winner found among ${urls.length} candidates (${outcome.totalElapsedMs}ms):\n${summary}`,
+      isError: false,
+    };
+  }
+
+  async #runComparePagesTool(
+    conversationId: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<{ text: string; isError: boolean }> {
+    const urls = Array.isArray(args.urls) ? args.urls.filter((u): u is string => typeof u === 'string') : [];
+    const objective =
+      typeof args.objective === 'string' && args.objective.trim() ? args.objective.trim() : 'Compare pages';
+    const maxConcurrency = typeof args.maxConcurrency === 'number' ? args.maxConcurrency : 3;
+    if (urls.length < 2) {
+      return {
+        text: 'error INVALID_ARGUMENT\ncompare_pages requires at least 2 valid http/https URLs.',
+        isError: true,
+      };
+    }
+    const controller = await controllerReady;
+    await this.permissions.ready();
+    const emitGraph = (graph: ExecutionGraph, rows: ComparisonRow[]) => {
+      this.#comparisonRows.set(conversationId, rows);
+      this.emit(conversationId, { type: 'execution_graph', graph, rows });
+    };
+    const { graph, rows } = await runParallelCompare({
+      runId: conversationId,
+      urls,
+      objective,
+      maxConcurrency,
+      host: this.tabPool,
+      store: this.graphStore,
+      controller,
+      blockedSites: this.permissions.blockedSites(),
+      signal,
+      onGraphUpdate: emitGraph,
+    });
+    emitGraph(graph, rows);
+    const lines = rows.map(r => {
+      const price = typeof r.data?.price === 'number' ? `${r.data.price.toFixed(2)}` : 'n/a';
+      const title = typeof r.data?.title === 'string' ? r.data.title : r.hostname;
+      return `- ${r.hostname} (${title}) · price: ${price} · ${r.elapsedMs}ms · tabId ${r.tabId ?? 'n/a'}`;
+    });
+    return {
+      text: `compare_pages · Extracted ${rows.length} pages:\n${lines.join('\n')}\n<<<page-content>>>\n${JSON.stringify(rows)}\n<<<end-page-content>>>`,
+      isError: false,
+    };
+  }
+
+  async #runSkillCommand(
+    connection: PanelConnection,
+    command: Extract<PanelCommand, { type: 'run-skill' }>,
+  ): Promise<void> {
+    const skill = await getSkill(command.skillId);
+    if (!skill) {
+      this.journal.direct(command.conversationId, connection.sink, {
+        type: 'error',
+        message: `Compiled skill "${command.skillId}" was not found.`,
+      });
+      return;
+    }
+    const paramText = command.params
+      ? Object.entries(command.params)
+          .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+          .join(' ')
+      : '';
+    const text = `/skill:${skill.id}${paramText ? ` ${paramText}` : ''}`;
+    await this.#send(connection, {
+      type: 'send',
+      tabId: command.tabId,
+      conversationId: command.conversationId,
+      text,
+      attachments: [],
+      context: [],
+      mode: 'ask',
+      model: null,
+      reasoning: 'none',
+    });
+  }
+
+  /**
+   * Attempts Lane-0 deterministic CDP skill replay if the latest user prompt explicitly invokes or matches
+   * a saved CompiledSkill for the active tab's domain. Enforces deterministic confirmation gates outside the LLM
+   * and uses targeted Lane-1 Step-N self-healing when a single selector drifts.
+   */
+  async #tryCompiledSkillReplay(
+    conversationId: string,
+    runId: string,
+    session: Session,
+    tabId: number,
+    activeUrl: string,
+    healerModel: Awaited<ReturnType<typeof resolveModel>> | null,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const branch = await activeBranch(conversationId);
+    const lastUser = [...branch]
+      .reverse()
+      .find((e): e is EntryOf<'message'> => e.type === 'message' && e.message.role === 'user' && !e.appOwned);
+    const promptText =
+      lastUser?.message.parts
+        .filter((p): p is Extract<MessagePart, { type: 'text' }> => p.type === 'text')
+        .map(p => p.text)
+        .join(' ')
+        .trim() ?? '';
+    if (!promptText) return false;
+
+    const hostname = (() => {
+      try {
+        return new URL(activeUrl).hostname;
+      } catch {
+        return '';
+      }
+    })();
+    const candidates = promptText.startsWith('/skill')
+      ? await listSkills().catch(() => [])
+      : hostname
+        ? await findSkillsByDomain(hostname).catch(() => [])
+        : [];
+    const matched = matchCompiledSkill(candidates, promptText);
+    if (!matched) return false;
+
+    const port = sessionToReplayPort(session, tabId);
+    const outcome = await replaySkill({
+      skill: matched.skill,
+      params: matched.params,
+      layer: port,
+      healer: healerModel ? createLane1StepResolver(healerModel.chat) : undefined,
+      onConfirm: async (step, idx) => {
+        const label =
+          step.type === 'click'
+            ? (step.target.accessibleName ?? step.target.labelText ?? step.target.nearbyText ?? 'Consequential action')
+            : step.type;
+        const answer = await this.broker.open<string>(
+          conversationId,
+          'write-card',
+          {
+            kind: 'click',
+            site: hostname || activeUrl,
+            target: label,
+            summary: `Compiled skill "${matched.skill.name}" step ${idx + 1} wants to trigger consequential action: ${label}`,
+          },
+          signal,
+          { tabId },
+        );
+        return answer === 'allow' || answer === 'allow-site';
+      },
+    });
+
+    if (outcome.ok) {
+      const healedNote = outcome.healedSteps.length
+        ? ` (self-healed step ${outcome.healedSteps.map(n => n + 1).join(', ')} via Lane 1 → v${outcome.skillVersion})`
+        : ' (0 LLM calls)';
+      const summary = `Replayed skill **${matched.skill.name}** v${outcome.skillVersion} across ${outcome.steps.length} steps in ${outcome.elapsedMs}ms${healedNote}.`;
+      const entry = await appendEntry(conversationId, {
+        type: 'message',
+        runId,
+        message: { role: 'assistant', parts: [{ type: 'text', text: summary }] },
+      });
+      this.emit(conversationId, {
+        type: 'message_end',
+        entry: {
+          kind: 'assistant',
+          id: entry.id,
+          text: summary,
+          at: entry.at,
+          durationMs: outcome.elapsedMs,
+          tools: [
+            {
+              toolCallId: `skill-${matched.skill.id}-${Date.now()}`,
+              tool: 'skill_replay',
+              args: { skillId: matched.skill.id, name: matched.skill.name, version: outcome.skillVersion },
+              status: 'done',
+              result: outcome,
+            },
+          ],
+        },
+      });
+      return true;
+    }
+
+    await new RunWriter(conversationId, runId).appNote(
+      `Compiled skill "${matched.skill.name}" stopped at step ${outcome.steps.length}: ${outcome.error ?? 'unknown error'}. Continuing with live agent.`,
+    );
+    return false;
+  }
+
   /**
    * "Screenshot of this tab": taken through the layer's `screenshot`, so its masking applies, in a session of its own
    * that ends with the capture. It becomes an image attachment for the next message. A tab a working run holds is not
@@ -1142,7 +1416,7 @@ export class RunManager {
     try {
       const model = await resolveModel(await livePair(conversationId));
       const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
-      const tools = toolsForRun({ vision: model.profile.vision });
+      const tools = toolsForRun({ vision: model.profile.vision, agentTools: PARALLEL_AGENT_TOOLS });
       const system = agentSystemPrompt({
         responseLanguage: settings.responseLanguage,
         tools: tools.map(t => t.name),
@@ -1314,11 +1588,27 @@ export class RunManager {
         record.tabs = session.tabIds();
         const activeTabId = session.activeTabId ?? record.tabs[0];
         const activeUrl = activeTabId ? ((await chrome.tabs.get(activeTabId).catch(() => null))?.url ?? '') : '';
+        if (!restore && activeTabId !== undefined) {
+          const replayed = await this.#tryCompiledSkillReplay(
+            conversationId,
+            runId,
+            session,
+            activeTabId,
+            activeUrl,
+            fastModel ?? model,
+            controller.signal,
+          );
+          if (replayed) {
+            record.outcome = 'success';
+            await this.#setStatus(record, 'done');
+            return;
+          }
+        }
         const memory = await getOperatorMemory().catch(() => null);
         const memoryNote = memory
           ? formatMemoryBlock(selectRelevantMemory(memory, { domain: activeUrl, intent: conversation.title }))
           : '';
-        const tools = toolsForRun({ vision: model.profile.vision });
+        const tools = toolsForRun({ vision: model.profile.vision, agentTools: PARALLEL_AGENT_TOOLS });
         const loop = new AgentLoop({
           conversationId,
           runId,

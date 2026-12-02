@@ -1,5 +1,5 @@
-// Modified for Blink Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
-// Settings → Data → Privacy: Blink ships with zero telemetry.
+// Modified for Citrus Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
+// Settings → Data → Privacy: Citrus Browser ships with zero telemetry.
 import { t } from '@src/ui/i18n';
 import { SettingsCard } from './SettingsCard';
 

@@ -1,4 +1,4 @@
-// Modified for Blink Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
+// Modified for Citrus Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
 // Settings → Memory: Custom Instructions, Domain-Scoped Operator Memory (Site Quirks, Taste Rules, Non-PCI Defaults),
 // and the Compiled Skills Library (0-LLM fast replay playbooks).
 import { useEffect, useRef, useState } from 'react';

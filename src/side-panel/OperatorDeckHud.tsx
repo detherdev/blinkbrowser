@@ -1,4 +1,4 @@
-// Blink Operator Deck HUD: compact top telemetry bar showing execution lane, Ad-Shield status,
+// Citrus Operator Deck HUD: compact top telemetry bar showing execution lane, Ad-Shield status,
 // blocked pop-under / cleared overlay counters, and live elapsed run timer.
 import { useEffect, useState } from 'react';
 import type { ToolRow } from '@src/ui/protocol';
@@ -85,7 +85,8 @@ export function OperatorDeckHud({
         ? 'Shield: Global'
         : 'Shield: Off';
 
-  const laneLabel = hasFastModel ? 'LANE 1/2 · HYBRID' : 'LANE 2 · DEEP';
+  const usedZeroLlm = tools.some(r => r.tool === 'skill_replay');
+  const laneLabel = usedZeroLlm ? 'LANE 0 · 0-LLM' : hasFastModel ? 'LANE 1/2 · HYBRID' : 'LANE 2 · DEEP';
 
   return (
     <div

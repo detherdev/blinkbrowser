@@ -137,9 +137,10 @@ export function setBorder(state: BorderState): Promise<void> | void {
     host.style.cssText =
       'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block;contain:strict';
     const root = host.attachShadow({ mode: 'closed' });
-    const blue = 'rgb(0 115 220 / 0.6)';
-    const violet = 'rgb(124 92 255 / 0.6)';
-    const along = (side: string) => `linear-gradient(${side}, ${violet}, ${blue} 25%, ${blue} 75%, ${violet})`;
+    const tangerine = 'rgb(255 148 26 / 0.65)';
+    const sunburst = 'rgb(255 196 46 / 0.65)';
+    const along = (side: string) =>
+      `linear-gradient(${side}, ${sunburst}, ${tangerine} 25%, ${tangerine} 75%, ${sunburst})`;
     root.innerHTML = `<style>
       .glow { position: absolute; inset: 0; transition: opacity 150ms ease; }
       .pulse { position: absolute; inset: 0; animation: breathe 2s ease-in-out infinite alternate; }

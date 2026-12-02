@@ -82,7 +82,7 @@ export class WorkerPool {
       if (graph.tabGroupId === undefined || !this.host.updateGroupTitle) return;
       const active = graph.jobs.filter(j => j.status === 'running' || j.status === 'waiting_domain_lock').length;
       const done = graph.jobs.filter(j => j.status === 'completed' || j.status === 'won').length;
-      const label = active > 0 ? `Blink · ${active} running` : `Blink · ${done}/${graph.jobs.length} done`;
+      const label = active > 0 ? `Citrus · ${active} running` : `Citrus · ${done}/${graph.jobs.length} done`;
       await this.host.updateGroupTitle(graph.tabGroupId, label, true).catch(() => undefined);
     };
 

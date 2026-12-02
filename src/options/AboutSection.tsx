@@ -1,4 +1,4 @@
-// Modified for Blink Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
+// Modified for Citrus Browser (derived from Nanobrowser v0.3.0, Apache-2.0).
 // Settings → About: the version, the project's licence, upstream attribution, and shipped open-source packages.
 import { SettingsCard } from './SettingsCard';
 import { t } from '@src/ui/i18n';
@@ -10,7 +10,7 @@ export function AboutSection() {
   return (
     <div className="flex flex-col gap-6">
       <h2 className="sr-only">{t('settings.nav.about')}</h2>
-      <SettingsCard title="Blink" className="flex flex-col gap-1">
+      <SettingsCard title="Citrus Browser" className="flex flex-col gap-1">
         <p className="text-sm">{t('about.version', { version: manifest.version })}</p>
         <p className="text-sm text-nb-muted">{t('about.license', { license: 'Apache-2.0' })}</p>
         <p className="text-xs text-nb-muted">Derived from Nanobrowser v0.3.0 (Apache-2.0). See LICENSE and NOTICE.</p>
