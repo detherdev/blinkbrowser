@@ -358,7 +358,7 @@ function UserMessage({
   return (
     <div className="group relative ml-8 flex flex-col items-end">
       <div
-        className="flex max-w-full flex-col gap-1 whitespace-pre-wrap break-words rounded-2xl bg-nb-surface px-3.5 py-2 text-[15px] leading-normal"
+        className="flex max-w-full flex-col gap-1 whitespace-pre-wrap break-words rounded-[20px] bg-nb-surface px-4 py-2.5 text-[14.5px] leading-normal text-nb-fg"
         data-role="user">
         {(quotes ?? []).map((q, i) => (
           <blockquote key={i} className="border-l-2 border-nb-sky pl-2 text-xs">

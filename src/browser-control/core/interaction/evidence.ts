@@ -16,6 +16,7 @@ import { siteOf } from '../site';
 const SETTLE_SCHEDULE = [25, 50, 75, 100, 100];
 const POLL_MS = 100;
 const FAST_CAP_MS = 800;
+const FAST_STRONG_CAP_MS = 220;
 const CAP_MS = 1_500;
 const NAVIGATION_READY_MS = 800;
 /** How long the block is watched after settle when the only evidence is its own mutations. */
@@ -270,7 +271,10 @@ export class Evidence {
         const key = JSON.stringify(signals.map(s => s.replace(' (pending)', '')));
         const inflight = [...this.#requests.values()].some(r => !r.done);
         const elapsed = performance.now() - start;
+        const hasStrong = signals.some(s => !WEAK.test(s) && !s.startsWith('request: '));
         if (elapsed >= cap) break;
+        // If a strong DOM/value/navigation change already happened, don't stall 800ms on unrelated analytics XHRs.
+        if (!expect && hasStrong && elapsed >= FAST_STRONG_CAP_MS && key === previous) break;
         // With an explicit expectation, settle waits for it up to the cap instead of stopping on quiet evidence.
         if (!expect && !inflight && key === previous) break;
         previous = key;

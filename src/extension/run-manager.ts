@@ -98,6 +98,8 @@ export class RunManager {
   readonly broker: PromptBroker;
   #runs = new Map<string, ActiveRun>();
   #sessions = new Map<string, Session>();
+  /** Idle timers keeping chrome.debugger warm for 60s between back-to-back turns (eliminates cold attach lag). */
+  #warmTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** The mode of a conversation with a run, read by the page header each turn (the user may change it). */
   #modes = new Map<string, Conversation['mode']>();
   #records = new Map<string, RunRecord>();
@@ -156,9 +158,11 @@ export class RunManager {
     addPromptRoute({ owns: tabId => this.#conversationOfSessionTab(tabId) !== null, prompt: this.broker.userPrompt() });
     // Cancel on Chrome's debugger bar is Stop.
     chrome.debugger.onDetach.addListener((source, reason) => {
-      if (reason !== 'canceled_by_user' || source.tabId === undefined) return;
+      if (source.tabId === undefined) return;
       const conversationId = this.#conversationOfSessionTab(source.tabId);
-      if (conversationId) this.#stop(conversationId);
+      if (!conversationId) return;
+      if (reason === 'canceled_by_user') this.#stop(conversationId);
+      else if (!this.#runs.has(conversationId)) void this.#closeSession(conversationId);
     });
     // A site the user blocks is refused in every open session at once.
     this.permissions.onBlockedChange(() => {
@@ -297,10 +301,19 @@ export class RunManager {
     };
   }
 
-  /** The conversation's layer session for a run, holding the tabs bound to it. */
+  /** The conversation's layer session for a run: reuses a warm attached session when available. */
   async #openSession(conversationId: string): Promise<Session> {
+    this.#cancelWarmTimer(conversationId);
     const controller = await controllerReady;
     await this.permissions.ready();
+    const warm = this.#sessions.get(conversationId);
+    if (warm) {
+      await warm.setUrlPolicy({ allow: [], deny: [], blocked: this.permissions.blockedSites() }).catch(() => undefined);
+      for (const tabId of await this.scope.tabsOf(conversationId)) {
+        if (!warm.hasTab(tabId)) await warm.share(tabId).catch(() => undefined);
+      }
+      return warm;
+    }
     const session = createAgentSession(controller, {
       decideWrite: question => this.permissions.decide(this.#modes.get(conversationId) ?? 'ask', question),
       urlPolicy: { allow: [], deny: [], blocked: this.permissions.blockedSites() },
@@ -324,7 +337,26 @@ export class RunManager {
     return session;
   }
 
+  #cancelWarmTimer(conversationId: string): void {
+    const timer = this.#warmTimers.get(conversationId);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.#warmTimers.delete(conversationId);
+    }
+  }
+
+  /** Keeps chrome.debugger warm for 60s after a clean turn so follow-ups skip cold attach + probe setup. */
+  #scheduleWarmClose(conversationId: string): void {
+    this.#cancelWarmTimer(conversationId);
+    const timer = setTimeout(() => {
+      this.#warmTimers.delete(conversationId);
+      if (!this.#runs.has(conversationId)) void this.#closeSession(conversationId);
+    }, 60_000);
+    this.#warmTimers.set(conversationId, timer);
+  }
+
   async #closeSession(conversationId: string): Promise<void> {
+    this.#cancelWarmTimer(conversationId);
     const session = this.#sessions.get(conversationId);
     this.#sessions.delete(conversationId);
     if (session) await (await controllerReady).closeSession(session);
@@ -576,6 +608,9 @@ export class RunManager {
             message: 'scope.ownerRunning',
           });
           return;
+        }
+        if (connection.conversationId && !this.#runs.has(connection.conversationId)) {
+          await this.#closeSession(connection.conversationId);
         }
         await this.scope.detach(command.tabId);
         return this.#subscribe(connection, command.tabId, null);
@@ -1368,6 +1403,8 @@ export class RunManager {
     if ((owner && this.#runs.has(owner)) || (conversationId && this.#runs.has(conversationId))) {
       return say('The agent is working in this tab. Stop it first, or wait until it finishes.');
     }
+    const warmOwner = this.#conversationOfSessionTab(tabId);
+    if (warmOwner && !this.#runs.has(warmOwner)) await this.#closeSession(warmOwner);
     const controller = await controllerReady;
     await this.permissions.ready();
     const session = createAgentSession(controller, {
@@ -1670,8 +1707,13 @@ export class RunManager {
         this.#runs.delete(conversationId);
         this.#records.delete(conversationId);
         this.broker.withdrawAll(conversationId);
-        // When a run ends the debugger is detached; the next run attaches again and starts fresh.
-        await this.#closeSession(conversationId);
+        // Keep the debugger session warm for 60s after clean runs so back-to-back turns skip cold attach lag;
+        // detach immediately on Stop, failure, or abort.
+        if (!controller.signal.aborted && record.status === 'done') {
+          this.#scheduleWarmClose(conversationId);
+        } else {
+          await this.#closeSession(conversationId);
+        }
         // A message queued as the run was ending is sent now, as the next message. Stop gave the queue back already.
         if (!controller.signal.aborted) await this.#sendQueued(conversationId);
         // `/compact` that reached the run after its last turn is done now.

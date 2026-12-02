@@ -14,8 +14,12 @@ const FAST_CONTINUATION_TOOLS = new Set([
   'wait',
   'press',
   'tabs',
+  'read',
+  'read_network_json',
   'inspect_media',
   'clear_overlay',
+  'race_candidates',
+  'compare_pages',
 ]);
 
 /**
@@ -24,6 +28,21 @@ const FAST_CONTINUATION_TOOLS = new Set([
  */
 export function classifyTurn(signals: TurnSignals): LaneDecision {
   if (!signals.hasFastModel) {
+    // Even without a separate fast model, skip heavy thinking tokens on clean routine continuation steps.
+    if (
+      !signals.isSalvage &&
+      signals.turn > 1 &&
+      signals.consecutiveErrors === 0 &&
+      signals.lastEffect === 'changed' &&
+      signals.lastToolName &&
+      FAST_CONTINUATION_TOOLS.has(signals.lastToolName)
+    ) {
+      return {
+        lane: 'lane2',
+        reason: `routine continuation (${signals.lastToolName}) with fast effort`,
+        preferredEffort: 'none',
+      };
+    }
     return { lane: 'lane2', reason: 'no fast model configured' };
   }
   if (signals.isSalvage) {

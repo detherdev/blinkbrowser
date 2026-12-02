@@ -19,7 +19,7 @@ import type { OverlayLayerInfo } from '../perception/overlay-xray';
 /** The budget: 5 s; re-check at 0, 20, 100, 100, 500 ms, then every 500 ms. */
 export const ACTIONABILITY_BUDGET_MS = 5_000;
 const SCHEDULE = [0, 20, 100, 100, 500];
-export const FAST_STABLE_GAP_MS = 20;
+export const FAST_STABLE_GAP_MS = 8;
 const STABLE_GAP_MS = 50;
 const STABLE_TOLERANCE_PX = 2;
 
@@ -142,7 +142,8 @@ async function checkOnce(
     return labelPoint(ctx, target);
   };
   if (!state.visible && !viaLabel) throw new LayerError('NOT_VISIBLE', `${name} is not visible`);
-  const first = await pointOf();
+  // Reuse the quad already fetched above instead of issuing a duplicate DOM.getContentQuads round-trip.
+  const first = !viaLabel && quad ? { quad, point: quadCenter(quad) } : await pointOf();
   if (!first)
     throw new LayerError(
       'NOT_VISIBLE',

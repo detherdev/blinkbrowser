@@ -8,6 +8,7 @@ import type { ToolContext, ToolOutcome } from '../controller';
 import { axIdentity } from '../interaction/resolve';
 import type { ResolvedTarget } from '../interaction/resolve';
 import { waitForActionable } from '../interaction/actionability';
+import type { Actionable } from '../interaction/actionability';
 import { dispatchClick } from '../interaction/pointer';
 import type { DialogInfo } from '../interaction/pointer';
 import { KeyGuard, KeyPresser } from '../interaction/key-guard';
@@ -77,8 +78,9 @@ function readBack(wanted: string, got: string | null, masked: boolean): ActionRe
 }
 
 /** Focuses a field with a trusted click; the key guard is armed after it. */
-async function focusForText(ctx: ToolContext, target: ResolvedTarget, timeoutMs?: number) {
-  const actionable = await waitForActionable(ctx, target, { pointer: true, editable: true, budgetMs: timeoutMs });
+async function focusForText(ctx: ToolContext, target: ResolvedTarget, timeoutMs?: number, prechecked?: Actionable) {
+  const actionable =
+    prechecked ?? (await waitForActionable(ctx, target, { pointer: true, editable: true, budgetMs: timeoutMs }));
   const state = await stateOf(ctx, target);
   if (!state.focused) {
     const click = await dispatchClick(ctx, target, actionable.point, {});
@@ -268,8 +270,9 @@ async function setText(
   value: string,
   args: SetArgs,
   gate: GateResult,
+  actionable?: Actionable,
 ): Promise<ToolOutcome> {
-  await focusForText(ctx, target, args.timeoutMs);
+  await focusForText(ctx, target, args.timeoutMs, actionable);
   const { cdp } = await ctx.attach();
   const probe = ctx.tab().probe!;
   const before = await stateOf(ctx, target);
@@ -526,15 +529,15 @@ async function gateOn(
   intent: string | undefined,
   needs: { pointer: boolean; editable?: boolean; budgetMs?: number },
   textInput = false,
-): Promise<{ target: ResolvedTarget; gate: GateResult }> {
+): Promise<{ target: ResolvedTarget; actionable: Actionable; gate: GateResult }> {
   const prepare = async (t: ResolvedTarget) => {
-    await waitForActionable(ctx, t, needs);
+    const actionable = await waitForActionable(ctx, t, needs);
     // Policy layer 2 before the user is asked: a refused destination needs no approval.
     if (mode === 'enter') await preflightNavigation(ctx, t.frame, t.objectId, 'enter', t.description);
-    return { target: t };
+    return { target: t, actionable };
   };
   const { state, gate } = await gateTarget(ctx, await prepare(target), { action, mode, intent, textInput }, prepare);
-  return { target: state.target, gate };
+  return { target: state.target, actionable: state.actionable, gate };
 }
 
 interface FocusedKey {
@@ -756,7 +759,7 @@ export async function set(ctx: ToolContext, args: SetArgs): Promise<ToolOutcome>
         ctx,
         target,
         gated.target,
-        () => setText(ctx, gated.target, value, args, gated.gate),
+        () => setText(ctx, gated.target, value, args, gated.gate, gated.actionable),
         gated.gate,
       );
     }
@@ -809,7 +812,7 @@ export async function type(ctx: ToolContext, args: TypeArgs): Promise<ToolOutcom
         target = gated.target;
       }
       gate = gated.gate;
-      await focusForText(ctx, target, args.timeoutMs);
+      await focusForText(ctx, target, args.timeoutMs, gated.actionable);
     } else {
       await preflightKeys(ctx, null, modeOf);
       const gated = await gateFocused(ctx, 'type', modeOf, args.intent, true);

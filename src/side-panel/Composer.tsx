@@ -15,7 +15,17 @@ import { ModeMenu } from '@src/ui/mode-menu';
 import { ModelMenu } from './ModelMenu';
 import type { ModelChoice } from './ModelMenu';
 import type { ReasoningEffort } from '@src/llm/catalogue';
-import { CloseIcon, FileIcon, MicIcon, PlusIcon, SendIcon, SpinnerIcon, StarIcon, StopIcon } from '@src/ui/icons';
+import {
+  CloseIcon,
+  FileIcon,
+  LogoMark,
+  MicIcon,
+  PlusIcon,
+  SendIcon,
+  SpinnerIcon,
+  StarIcon,
+  StopIcon,
+} from '@src/ui/icons';
 
 type VoicePhase = 'idle' | 'starting' | 'recording' | 'transcribing';
 
@@ -180,6 +190,8 @@ export function Composer({
   shortcuts = [],
   onLaunch,
   noModel = false,
+  activeTab,
+  onDismissActiveTab,
 }: {
   active: boolean;
   mode: PermissionMode;
@@ -223,6 +235,9 @@ export function Composer({
   onLaunch?: (item: LauncherItem) => void;
   /** No model is set up: nothing can be typed, attached or recorded until one is. */
   noModel?: boolean;
+  /** Active browser tab context displayed as a sleek Gemini-style sharing strip attached to the composer. */
+  activeTab?: { title: string; url: string; favIconUrl?: string } | null;
+  onDismissActiveTab?: () => void;
 }) {
   const [text, setText] = useState('');
   const [selected, setSelected] = useState(0);
@@ -466,7 +481,31 @@ export function Composer({
         />
       ) : null}
       {slash ? <Launcher items={items} selected={Math.min(selected, items.length - 1)} onPick={pick} /> : null}
-      <div className="relative flex flex-col rounded-2xl border border-nb-border bg-nb-bg shadow-soft transition-colors focus-within:border-nb-accent/60 focus-within:ring-2 focus-within:ring-nb-accent/20">
+      <div className="relative flex flex-col overflow-hidden rounded-[22px] border border-nb-border/90 bg-nb-bg shadow-soft transition-all focus-within:border-nb-sky/75 focus-within:ring-2 focus-within:ring-nb-sky/15">
+        {activeTab ? (
+          <div className="flex items-center gap-2 border-b border-nb-border/60 bg-nb-surface/40 px-3.5 py-2 text-xs text-nb-fg/85">
+            {activeTab.favIconUrl && /^https?:/.test(activeTab.favIconUrl) ? (
+              <img
+                src={activeTab.favIconUrl}
+                alt=""
+                className="size-3.5 shrink-0 rounded-sm"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <LogoMark size={14} />
+            )}
+            <span className="min-w-0 flex-1 truncate">Sharing “{activeTab.title || activeTab.url}”</span>
+            {onDismissActiveTab ? (
+              <button
+                type="button"
+                aria-label="Hide shared page banner"
+                className="shrink-0 rounded-full p-0.5 text-nb-muted transition-colors hover:bg-nb-surface hover:text-nb-fg"
+                onClick={onDismissActiveTab}>
+                <CloseIcon size={12} />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <textarea
           ref={input}
           id="nb-composer-input"
@@ -479,9 +518,9 @@ export function Composer({
             slash && items.length ? `nb-launcher-${Math.min(selected, items.length - 1)}` : undefined
           }
           aria-label={t('composer.placeholder')}
-          placeholder={t('composer.placeholder')}
+          placeholder="Type @ to add tabs or ask anything…"
           disabled={noModel}
-          className="max-h-[min(50vh,400px)] min-h-24 w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-[15px] placeholder:text-nb-muted focus:outline-none disabled:cursor-not-allowed"
+          className="max-h-[min(50vh,400px)] min-h-[48px] w-full resize-none bg-transparent px-3.5 pb-1 pt-2.5 text-[14.5px] placeholder:text-nb-muted/80 focus:outline-none disabled:cursor-not-allowed"
           onChange={e => {
             setText(e.target.value);
             setRecall(null);
@@ -530,7 +569,7 @@ export function Composer({
             }
           }}
         />
-        <div className="flex items-center gap-1.5 px-2 pb-2 max-[279px]:gap-1">
+        <div className="flex items-center gap-1.5 px-2.5 pb-2.5 max-[279px]:gap-1">
           {onAttach ? (
             <>
               <div className="relative shrink-0">

@@ -255,9 +255,13 @@ export async function dispatchClick(
       };
       if ('dialog' in press) return hold(press.dialog);
       // The press ran the page's mousedown handlers, and the release is what clicks.
+      // For non-sensitive clicks, skip redundant mid-click re-classification to eliminate visible click hesitation;
+      // sensitive targets (submit/pay/delete/grant/upload/script) always keep full double-verification.
       let during: DialogInfo | undefined;
       try {
-        during = await unlessDialog(stillJudged(ctx, target, options.gate), dialog.opened);
+        during = options.gate?.category
+          ? await unlessDialog(stillJudged(ctx, target, options.gate), dialog.opened)
+          : undefined;
       } catch (error) {
         // The button is down: it is released, with the release withheld from the page, so nothing is clicked.
         const guards = await readGuards(ctx, target, ancestors).catch(() => null);
