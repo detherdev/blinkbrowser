@@ -460,6 +460,8 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const [listError, setListError] = useState<{ message: string; originRefused: boolean } | null>(null);
   // Counts the lists asked for, so only the latest one's answer is shown.
   const listAsked = useRef(0);
+  const [draftKey, setDraftKey] = useState('');
+  const [keyWarning, setKeyWarning] = useState(false);
   const [testingModels, setTestingModels] = useState<ReadonlySet<string>>(new Set());
   const [results, setResults] = useState<Record<string, ConnectionResult>>({});
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -467,8 +469,8 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const key = keys[provider.id] ?? '';
   const name = provider.name.trim();
 
-  /** Lists the models with `apiKey`, the key just saved when called on saving it. */
-  const fetchModels = async (apiKey = key) => {
+  /** Lists the models with `apiKey`, falling back to an unsaved typed draft key if present. */
+  const fetchModels = async (apiKey = key || draftKey.trim()) => {
     const asked = ++listAsked.current;
     setListError(null);
     setListing(true);
@@ -489,6 +491,12 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const addModel = async (model: string) => {
     const trimmed = model.trim();
     if (!trimmed || provider.models.some(m => m.name === trimmed)) return;
+    const pendingKey = !key ? draftKey.trim() : '';
+    if (pendingKey) {
+      setKeyWarning(false);
+      setDraftKey('');
+      await keysStorage.set(k => ({ ...k, [provider.id]: pendingKey }));
+    }
     await updateProvider(provider.id, { models: [...provider.models, { name: trimmed }] });
     setNewModel('');
     runTests([trimmed], 'add');
@@ -530,7 +538,17 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
     });
   };
 
-  const testAll = () => {
+  const testAll = async () => {
+    const pendingKey = !key ? draftKey.trim() : '';
+    if (pendingKey) {
+      setKeyWarning(false);
+      setDraftKey('');
+      await keysStorage.set(k => ({ ...k, [provider.id]: pendingKey }));
+    } else if (needsKey(provider) && !key) {
+      setKeyWarning(true);
+      return;
+    }
+    setKeyWarning(false);
     setResults({});
     runTests(
       provider.models.map(m => m.name),
@@ -555,7 +573,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
           <span className="text-sm text-nb-muted">{info.label}</span>
         ) : null}
         <span className="flex-1" />
-        <Button onClick={testAll} disabled={testing || !provider.models.length}>
+        <Button onClick={() => void testAll()} disabled={testing || !provider.models.length}>
           {testing ? t('models.testing') : t('models.test')}
         </Button>
         <button
@@ -584,7 +602,14 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             <KeyField
               label={keyLabel}
               saved={key}
-              onSave={value =>
+              draft={draftKey}
+              onDraftChange={value => {
+                setDraftKey(value);
+                if (keyWarning && value.trim()) setKeyWarning(false);
+              }}
+              onSave={value => {
+                setKeyWarning(false);
+                setDraftKey('');
                 void keysStorage
                   .set(k => ({ ...k, [provider.id]: value }))
                   .then(() => {
@@ -594,13 +619,14 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                       provider.models.map(m => m.name),
                       'add',
                     );
-                  })
-              }
+                  });
+              }}
               onClear={() => {
                 // A list still running for the old key is dropped, and its refusal goes with it.
                 listAsked.current++;
                 setListing(false);
                 setListError(null);
+                setKeyWarning(false);
                 void keysStorage.set(({ [provider.id]: _cleared, ...rest }) => rest);
               }}
             />
@@ -710,6 +736,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
           ) : null}
         </Line>
       </div>
+      {keyWarning ? <Notice tone="warn">Enter and save an API key before testing models.</Notice> : null}
       {listError ? (
         listError.originRefused ? (
           <OriginFix kind={provider.kind} />
@@ -805,15 +832,18 @@ function DraftField({
 function KeyField({
   label,
   saved,
+  draft,
+  onDraftChange,
   onSave,
   onClear,
 }: {
   label: string;
   saved: string;
+  draft: string;
+  onDraftChange: (value: string) => void;
   onSave: (value: string) => void;
   onClear: () => void;
 }) {
-  const [draft, setDraft] = useState('');
   if (saved) {
     return (
       <div className="group flex items-center gap-1">
@@ -833,42 +863,49 @@ function KeyField({
   const save = () => {
     if (!typed) return;
     onSave(typed);
-    setDraft('');
   };
   return (
-    <div className="flex items-center gap-1">
-      <KeyInput
-        label={label}
-        className="w-full sm:max-w-sm"
-        value={draft}
-        onChange={setDraft}
-        onKeyDown={e => {
-          if (e.key === 'Enter') save();
-          else if (e.key === 'Escape' && draft) {
-            e.stopPropagation();
-            setDraft('');
-          }
-        }}
-      />
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5">
+        <KeyInput
+          label={label}
+          className="w-full sm:max-w-sm"
+          value={draft}
+          onChange={onDraftChange}
+          onKeyDown={e => {
+            if (e.key === 'Enter') save();
+            else if (e.key === 'Escape' && draft) {
+              e.stopPropagation();
+              onDraftChange('');
+            }
+          }}
+        />
+        {typed ? (
+          <>
+            <button
+              type="button"
+              aria-label={t('models.saveKey')}
+              title={t('models.saveKey')}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent"
+              onClick={save}>
+              <CheckIcon size={14} />
+              Save
+            </button>
+            <button
+              type="button"
+              aria-label={t('common.cancel')}
+              title={t('common.cancel')}
+              className={ICON_BUTTON}
+              onClick={() => onDraftChange('')}>
+              <CloseIcon size={16} />
+            </button>
+          </>
+        ) : null}
+      </div>
       {typed ? (
-        <>
-          <button
-            type="button"
-            aria-label={t('models.saveKey')}
-            title={t('models.saveKey')}
-            className="rounded-md p-1.5 text-emerald-700 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent dark:text-emerald-400 dark:hover:bg-emerald-950"
-            onClick={save}>
-            <CheckIcon size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label={t('common.cancel')}
-            title={t('common.cancel')}
-            className={ICON_BUTTON}
-            onClick={() => setDraft('')}>
-            <CloseIcon size={16} />
-          </button>
-        </>
+        <span className="text-xs text-amber-700 dark:text-amber-300">
+          Unsaved key — click Save (or press Enter) or click Test models.
+        </span>
       ) : null}
     </div>
   );
