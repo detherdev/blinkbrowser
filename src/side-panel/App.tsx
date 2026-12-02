@@ -397,11 +397,21 @@ export function App() {
   const shieldStats = computeShieldStats(allTools);
   const usedZeroLlm = allTools.some(r => r.tool === 'skill_replay');
   const blockedTotal = shieldStats.popupsBlocked + shieldStats.overlaysCleared;
+  const tabChips = state.conversationId
+    ? state.tabs
+    : pendingTabs.map(p => ({ ...p, url: '', origin: 'user' as const }));
+  // Avoid duplicating the active page in both TabBar and the composer's "Sharing …" strip:
+  // show TabBar only when extra tabs are shared/opened (or when the user dismissed the sharing strip).
+  const showTabBar =
+    tabChips.length > 1 ||
+    tabChips.some(tab => tab.origin !== 'start') ||
+    (tabChips.length === 1 && (!activeTab || sharingDismissed));
+  const showSharingStrip = !sharingDismissed && !!activeTab && !showTabBar;
 
   return (
     <div className={`flex h-full flex-col${empty && state.loaded ? ' nb-start' : ''}`}>
-      {/* Single airy Gemini-in-Chrome-style top header: conversation title on left, subtle live badge only when active, 3 clean icons on right. */}
-      <header className="flex h-11 shrink-0 items-center gap-2 px-3">
+      {/* Minimal Gemini-in-Chrome-style top header: quiet brand or title on left, subtle circular icon actions on right. */}
+      <header className="flex h-12 shrink-0 items-center gap-1.5 px-3.5">
         {empty ? (
           <a
             href={websiteUrl('/', 'side-panel')}
@@ -409,35 +419,27 @@ export function App() {
             rel="noreferrer"
             title={t('panel.website')}
             aria-label={t('panel.website')}
-            className="flex shrink-0 items-center gap-1.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent">
+            className="flex shrink-0 items-center gap-2 rounded-lg py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent">
             <LogoMark size={18} />
-            <span className="text-[14px] font-semibold tracking-tight text-nb-fg">Citrus</span>
+            <span className="text-[14px] font-semibold tracking-tight text-nb-fg/95">Citrus</span>
           </a>
         ) : (
-          <h1 className="min-w-0 truncate text-[14.5px] font-medium tracking-tight text-nb-fg">
+          <h1 className="min-w-0 truncate text-[14.5px] font-medium tracking-tight text-nb-fg/95">
             {conversation?.title || t('panel.newChat')}
           </h1>
         )}
         {empty ? <h1 className="sr-only">{conversation?.title || t('panel.newChat')}</h1> : null}
         {usedZeroLlm ? (
-          <span className="shrink-0 rounded-full bg-nb-sky/15 px-2 py-0.5 font-mono text-[10px] font-medium text-nb-accent">
+          <span className="shrink-0 rounded-full bg-nb-sky/10 px-2 py-0.5 font-mono text-[10px] font-medium text-nb-accent">
             0-LLM
           </span>
-        ) : settings.fastModel ? (
-          <button
-            type="button"
-            title="Fast Path (Lane 1) enabled — click to configure"
-            onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/options.html#providers') })}
-            className="shrink-0 rounded-full bg-nb-sky/15 px-2 py-0.5 text-[10px] font-medium text-nb-accent transition-colors hover:bg-nb-sky/25">
-            Fast
-          </button>
         ) : null}
         {blockedTotal > 0 ? (
           <button
             type="button"
             title="Ad-Shield blocks in this run — click to configure"
             onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/options.html#general') })}
-            className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+            className="shrink-0 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
             {blockedTotal} blocked
           </button>
         ) : null}
@@ -508,10 +510,21 @@ export function App() {
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            {state.loaded ? <LogoMark size={40} /> : null}
+          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 p-6 text-center">
             {state.loaded ? (
-              <p className="max-w-xs text-[24px] font-normal leading-tight text-nb-fg">{t('panel.empty')}</p>
+              <div className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-nb-sky/10">
+                <LogoMark size={30} />
+              </div>
+            ) : null}
+            {state.loaded ? (
+              <>
+                <p className="max-w-xs text-[22px] font-medium leading-tight tracking-tight text-nb-fg/95">
+                  {t('panel.empty')}
+                </p>
+                <p className="max-w-[240px] text-xs text-nb-muted/80">
+                  Ask about this page, or let Citrus navigate and act for you.
+                </p>
+              </>
             ) : (
               <p className="text-sm text-nb-muted">{t('panel.loading')}</p>
             )}
@@ -519,14 +532,14 @@ export function App() {
           {/* With no model, the no-model card above the composer takes the quick start's place. */}
           {/* The quick start stays hidden while the What's new card shows. */}
           {state.loaded && models.length && !whatsNew ? (
-            <ul className="flex flex-wrap items-center gap-1.5 px-3 pb-2" aria-label={t('panel.starters')}>
+            <ul className="flex flex-wrap items-center gap-1.5 px-3.5 pb-2.5" aria-label={t('panel.starters')}>
               {starters.map(s => (
                 <li key={s.key} className="max-w-full">
                   <button
                     type="button"
                     title={s.title}
                     disabled={!model}
-                    className="max-w-full truncate rounded-full border border-nb-border/80 bg-nb-bg/90 px-3.5 py-1.5 text-[13px] font-medium text-nb-fg/90 transition-colors hover:border-nb-sky/60 hover:bg-nb-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:opacity-40"
+                    className="max-w-full truncate rounded-full border border-transparent bg-nb-surface/80 px-3.5 py-1.5 text-[12.5px] font-medium text-nb-fg/85 transition-colors hover:border-nb-border/70 hover:bg-nb-surface hover:text-nb-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:opacity-40"
                     onClick={s.run}>
                     {s.label}
                   </button>
@@ -590,16 +603,19 @@ export function App() {
           state.conversationId && client?.send({ type: 'unqueue', conversationId: state.conversationId, id: item.id })
         }
       />
-      <TabBar
-        tabs={state.conversationId ? state.tabs : pendingTabs.map(p => ({ ...p, url: '', origin: 'user' as const }))}
-        onUnshare={tabId => {
-          if (state.conversationId) client?.send({ type: 'unshare-tab', conversationId: state.conversationId, tabId });
-          else setPendingTabs(tabs => tabs.filter(p => p.tabId !== tabId));
-        }}
-      />
+      {showTabBar ? (
+        <TabBar
+          tabs={tabChips}
+          onUnshare={tabId => {
+            if (state.conversationId)
+              client?.send({ type: 'unshare-tab', conversationId: state.conversationId, tabId });
+            else setPendingTabs(tabs => tabs.filter(p => p.tabId !== tabId));
+          }}
+        />
+      ) : null}
       <Composer
         active={active}
-        activeTab={!sharingDismissed ? activeTab : null}
+        activeTab={showSharingStrip ? activeTab : null}
         onDismissActiveTab={() => setSharingDismissed(true)}
         mode={mode}
         model={model}
@@ -712,7 +728,7 @@ function IconButton({
       title={title ?? label}
       aria-label={label}
       disabled={disabled}
-      className="flex size-7 items-center justify-center rounded-lg text-nb-muted transition-colors hover:bg-nb-surface hover:text-nb-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-nb-muted"
+      className="flex size-7 items-center justify-center rounded-full text-nb-muted/80 transition-colors hover:bg-nb-surface hover:text-nb-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-nb-muted/80"
       onClick={onClick}>
       {children}
     </button>

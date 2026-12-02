@@ -481,9 +481,9 @@ export function Composer({
         />
       ) : null}
       {slash ? <Launcher items={items} selected={Math.min(selected, items.length - 1)} onPick={pick} /> : null}
-      <div className="relative flex flex-col overflow-hidden rounded-[22px] border border-nb-border/90 bg-nb-bg shadow-soft transition-all focus-within:border-nb-sky/75 focus-within:ring-2 focus-within:ring-nb-sky/15">
+      <div className="relative flex flex-col overflow-hidden rounded-[24px] border border-nb-border/75 bg-nb-bg shadow-[0_2px_14px_rgb(var(--nb-shadow)/0.07),0_1px_2px_rgb(var(--nb-shadow)/0.04)] transition-all focus-within:border-nb-sky/60 focus-within:shadow-[0_4px_18px_rgb(255_148_26/0.12),0_1px_3px_rgb(var(--nb-shadow)/0.06)]">
         {activeTab ? (
-          <div className="flex items-center gap-2 border-b border-nb-border/60 bg-nb-surface/40 px-3.5 py-2 text-xs text-nb-fg/85">
+          <div className="flex items-center gap-2 border-b border-nb-border/50 px-3.5 py-2 text-[12.5px] text-nb-fg/80">
             {activeTab.favIconUrl && /^https?:/.test(activeTab.favIconUrl) ? (
               <img
                 src={activeTab.favIconUrl}
@@ -499,7 +499,7 @@ export function Composer({
               <button
                 type="button"
                 aria-label="Hide shared page banner"
-                className="shrink-0 rounded-full p-0.5 text-nb-muted transition-colors hover:bg-nb-surface hover:text-nb-fg"
+                className="shrink-0 rounded-full p-0.5 text-nb-muted/75 transition-colors hover:bg-nb-surface hover:text-nb-fg"
                 onClick={onDismissActiveTab}>
                 <CloseIcon size={12} />
               </button>
@@ -696,7 +696,7 @@ export function Composer({
               disabled={(!text.trim() && !files.length && !quotes.length) || !model}
               aria-label={t('composer.send')}
               title={t('composer.send')}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-nb-accent text-white shadow-sm transition-colors hover:bg-nb-accent-strong disabled:opacity-40 disabled:shadow-none disabled:hover:bg-nb-accent"
+              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-nb-accent text-white shadow-sm transition-colors hover:bg-nb-accent-strong disabled:bg-nb-surface disabled:text-nb-muted/50 disabled:shadow-none disabled:hover:bg-nb-surface"
               onClick={send}>
               <SendIcon size={14} />
             </button>
