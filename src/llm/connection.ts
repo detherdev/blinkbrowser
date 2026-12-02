@@ -17,7 +17,7 @@ import { isOriginRefused } from './errors';
 import { refusesImages, refusesReasoning, streamTurn } from './stream';
 import type { TurnRequest, TurnResult } from './stream';
 import type { LearntFacts } from './profiles';
-import { NOT_CHAT } from './catalogue';
+import { isCloudEndpoint, NOT_CHAT } from './catalogue';
 import type { WireEffort } from './catalogue';
 
 export interface ConnectionResult {
@@ -91,7 +91,7 @@ export async function testConnection(
   };
   const result = await streamTurn(probe);
   if (result.error) {
-    const local = spec.kind === 'ollama' || spec.kind === 'lmstudio' || spec.kind === 'openai-compatible';
+    const local = !isCloudEndpoint(spec.kind, spec.baseUrl);
     return {
       ok: false,
       toolCalling: false,
@@ -174,8 +174,13 @@ function hiddenEntry(name: string, m: ListEntry): boolean {
     !!m.shutdown_date || !!m.expiration_date || (typeof m.lifecycle === 'string' && m.lifecycle !== 'active');
   const params = m.supported_parameters;
   const methods = m.supportedGenerationMethods;
+  const tags = m.tags;
+  const modelType = typeof m.type === 'string' ? m.type.toLowerCase() : undefined;
+  const nonLanguage = !!modelType && !['language', 'llm', 'vlm', 'chat'].includes(modelType);
   const unusable =
+    nonLanguage ||
     (Array.isArray(params) && !params.includes('tools')) ||
+    (Array.isArray(tags) && !tags.includes('tool-use')) ||
     (Array.isArray(methods) && !methods.includes('generateContent')) ||
     (Array.isArray(m.inferenceTypesSupported) && !m.inferenceTypesSupported.includes('ON_DEMAND'));
   return deprecated || unusable || NOT_CHAT.test(name);

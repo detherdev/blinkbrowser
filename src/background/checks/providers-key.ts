@@ -87,7 +87,7 @@ defineCheck({
         body: string;
         menu: { top: number; bottom: number; height: number } | null;
       };
-      if (!read.body.includes('OpenAI\nAnthropic\nGoogle Gemini\nAWS Bedrock\nxAI Grok'))
+      if (!read.body.includes('OpenAI\nAnthropic\nGoogle Gemini\nAWS Bedrock\nVercel AI Gateway\nxAI Grok'))
         failures.push('the menu order is wrong');
       if (!read.menu || read.menu.top < 0 || read.menu.bottom > read.menu.height)
         failures.push(`the menu does not fit the window: ${JSON.stringify(read.menu)}`);
