@@ -163,7 +163,7 @@ export function ProvidersSection() {
       <SettingsCard
         title={t('models.fastModel')}
         description={t('models.fastModelHint')}
-        className="flex flex-wrap items-center gap-x-8 gap-y-3">
+        className="flex flex-col gap-3">
         <label className="flex min-w-0 max-w-full items-center gap-3">
           <span className="text-nb-muted">{t('models.model')}</span>
           <Select
@@ -182,6 +182,7 @@ export function ProvidersSection() {
             ))}
           </Select>
         </label>
+        <QuickFastModelBar providers={providers} currentFast={settings.fastModel ?? null} />
       </SettingsCard>
       <VoiceCard />
       <SettingsCard title={t('settings.nav.providers')} className="flex flex-col gap-4">
@@ -918,5 +919,50 @@ export function OriginFix({ kind }: { kind: ProviderKind }) {
       <p className="mb-1">{t('models.fix.ollama')}</p>
       <code className="block whitespace-pre-wrap font-mono">{t(key)}</code>
     </Notice>
+  );
+}
+
+const RECOMMENDED_FAST: Partial<Record<ProviderKind, string[]>> = {
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+  anthropic: ['claude-haiku-4-5-20251001'],
+  openai: ['gpt-4.1-mini', 'gpt-4o-mini'],
+};
+
+/** One-click buttons to add a dedicated sub-second Fast Model (Lane 1) on an already-configured provider key. */
+function QuickFastModelBar({ providers, currentFast }: { providers: ProviderConfig[]; currentFast: ModelRef | null }) {
+  const suggestions = providers.flatMap(p =>
+    (RECOMMENDED_FAST[p.kind] ?? []).map(modelName => ({
+      provider: p,
+      modelName,
+      alreadyAdded: p.models.some(m => m.name === modelName),
+      isSelected: currentFast?.providerId === p.id && currentFast?.model === modelName,
+    })),
+  );
+  if (!suggestions.length) return null;
+
+  const activate = async (provider: ProviderConfig, modelName: string) => {
+    if (!provider.models.some(m => m.name === modelName)) {
+      await updateProvider(provider.id, { models: [...provider.models, { name: modelName }] });
+    }
+    await settingsStorage.set(s => ({ ...s, fastModel: { providerId: provider.id, model: modelName } }));
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-nb-muted">Quick-enable Fast Path:</span>
+      {suggestions.map(({ provider, modelName, alreadyAdded, isSelected }) => (
+        <button
+          key={`${provider.id}:${modelName}`}
+          type="button"
+          onClick={() => void activate(provider, modelName)}
+          className={`rounded-full border px-2.5 py-1 font-medium transition-colors ${
+            isSelected
+              ? 'border-nb-accent bg-nb-accent text-white'
+              : 'border-nb-border bg-nb-surface/60 text-nb-fg hover:border-nb-sky hover:bg-nb-surface'
+          }`}>
+          {isSelected ? `✓ ${modelName}` : alreadyAdded ? `Use ${modelName}` : `+ Add ${modelName} (${provider.name})`}
+        </button>
+      ))}
+    </div>
   );
 }

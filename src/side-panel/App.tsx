@@ -25,7 +25,7 @@ import { WhatsNewCard, useWhatsNew } from './WhatsNewCard';
 import { RatingCard, ratingMovedOn, useRatingCard } from './RatingCard';
 import { TabBar } from './TabBar';
 import { QueueList, RunBar } from './RunControls';
-import { OperatorDeckHud } from './OperatorDeckHud';
+import { computeShieldStats } from './OperatorDeckHud';
 import { ParallelBoard } from './ParallelBoard';
 import { SaveSkillBar } from './SaveSkillBar';
 import type { MessageKey } from '@src/ui/i18n';
@@ -100,6 +100,9 @@ export function App() {
   const [confirmNewChat, setConfirmNewChat] = useState(false);
   /** Text to put back into the composer: queued messages returned on Stop, or one taken back to edit. */
   const [draft, setDraft] = useState('');
+  /** Active browser tab tracked for the Gemini-style "Sharing …" bar on the floating composer. */
+  const [activeTab, setActiveTab] = useState<{ title: string; url: string; favIconUrl?: string } | null>(null);
+  const [sharingDismissed, setSharingDismissed] = useState(false);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
@@ -183,8 +186,25 @@ export function App() {
 
   useEffect(() => {
     let created: PanelClient | null = null;
+    let watchedTabId: number | null = null;
+    const syncTab = (tab: chrome.tabs.Tab | null | undefined) => {
+      if (!tab?.url || !/^https?:/.test(tab.url)) {
+        setActiveTab(null);
+        return;
+      }
+      setActiveTab({ title: tab.title ?? tab.url, url: tab.url, favIconUrl: tab.favIconUrl });
+    };
+    const onUpdated = (id: number, _info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => {
+      if (id === watchedTabId) syncTab(tab);
+    };
+    chrome.tabs?.onUpdated?.addListener(onUpdated);
     panelTabId()
       .then(tabId => {
+        watchedTabId = tabId;
+        void chrome.tabs
+          .get(tabId)
+          .then(syncTab)
+          .catch(() => undefined);
         installTestHook(tabId);
         created = new PanelClient(tabId);
         created.onEvent(event => {
@@ -196,7 +216,10 @@ export function App() {
         setClient(created);
       })
       .catch(error => setFailure(String(error)));
-    return () => created?.close();
+    return () => {
+      chrome.tabs?.onUpdated?.removeListener(onUpdated);
+      created?.close();
+    };
   }, []);
 
   const models: ModelChoice[] = useMemo(
@@ -370,24 +393,54 @@ export function App() {
     ? pinned.map(s => ({ key: s.id, label: s.description || `/${s.name}`, title: s.text, run: () => runShortcut(s) }))
     : STARTERS.map(s => ({ key: s.label, label: t(s.label), title: t(s.text), run: () => sendMessage(t(s.text)) }));
   const empty = !state.entries.length && !state.streaming;
+  const allTools = state.entries.flatMap(e => (e.kind === 'assistant' ? e.tools : []));
+  const shieldStats = computeShieldStats(allTools);
+  const usedZeroLlm = allTools.some(r => r.tool === 'skill_replay');
+  const blockedTotal = shieldStats.popupsBlocked + shieldStats.overlaysCleared;
 
   return (
     <div className={`flex h-full flex-col${empty && state.loaded ? ' nb-start' : ''}`}>
-      {/* The header has no field of its own, so it is part of the panel; a line under it only above a conversation. */}
-      <header
-        className={`flex items-center gap-1 border-b px-2 py-1.5 ${empty && state.loaded ? 'border-transparent' : 'border-nb-border/60'}`}>
-        {/* The mark opens the website in a new tab. */}
-        <a
-          href={websiteUrl('/', 'side-panel')}
-          target="_blank"
-          rel="noreferrer"
-          title={t('panel.website')}
-          aria-label={t('panel.website')}
-          className="ml-1 flex shrink-0 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent">
-          <LogoMark size={20} />
-        </a>
-        {/* The title is for screen readers only; the header shows the mark and three buttons. */}
-        <h1 className="sr-only">{conversation?.title || t('panel.newChat')}</h1>
+      {/* Single airy Gemini-in-Chrome-style top header: conversation title on left, subtle live badge only when active, 3 clean icons on right. */}
+      <header className="flex h-11 shrink-0 items-center gap-2 px-3">
+        {empty ? (
+          <a
+            href={websiteUrl('/', 'side-panel')}
+            target="_blank"
+            rel="noreferrer"
+            title={t('panel.website')}
+            aria-label={t('panel.website')}
+            className="flex shrink-0 items-center gap-1.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent">
+            <LogoMark size={18} />
+            <span className="text-[14px] font-semibold tracking-tight text-nb-fg">Citrus</span>
+          </a>
+        ) : (
+          <h1 className="min-w-0 truncate text-[14.5px] font-medium tracking-tight text-nb-fg">
+            {conversation?.title || t('panel.newChat')}
+          </h1>
+        )}
+        {empty ? <h1 className="sr-only">{conversation?.title || t('panel.newChat')}</h1> : null}
+        {usedZeroLlm ? (
+          <span className="shrink-0 rounded-full bg-nb-sky/15 px-2 py-0.5 font-mono text-[10px] font-medium text-nb-accent">
+            0-LLM
+          </span>
+        ) : settings.fastModel ? (
+          <button
+            type="button"
+            title="Fast Path (Lane 1) enabled — click to configure"
+            onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/options.html#providers') })}
+            className="shrink-0 rounded-full bg-nb-sky/15 px-2 py-0.5 text-[10px] font-medium text-nb-accent transition-colors hover:bg-nb-sky/25">
+            Fast
+          </button>
+        ) : null}
+        {blockedTotal > 0 ? (
+          <button
+            type="button"
+            title="Ad-Shield blocks in this run — click to configure"
+            onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/options.html#general') })}
+            className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+            {blockedTotal} blocked
+          </button>
+        ) : null}
         <span className="flex-1" />
         <IconButton label={t('panel.newChat')} onClick={() => newChat(confirmNewChat)}>
           <NewChatIcon />
@@ -404,14 +457,6 @@ export function App() {
           <SettingsIcon />
         </IconButton>
       </header>
-      <OperatorDeckHud
-        active={active}
-        hasFastModel={Boolean(settings.fastModel)}
-        adShieldScope={settings.adShieldScope}
-        tools={state.entries.flatMap(e => (e.kind === 'assistant' ? e.tools : []))}
-        runStartedAt={state.startedAt ? Date.parse(state.startedAt) : undefined}
-        onOpenSettings={section => void chrome.tabs.create({ url: chrome.runtime.getURL(`/options.html#${section}`) })}
-      />
       {state.executionGraph ? (
         <ParallelBoard
           graph={state.executionGraph.graph}
@@ -464,14 +509,14 @@ export function App() {
           {/* With no model, the no-model card above the composer takes the quick start's place. */}
           {/* The quick start stays hidden while the What's new card shows. */}
           {state.loaded && models.length && !whatsNew ? (
-            <ul className="flex flex-col items-start gap-2 px-3 pb-2" aria-label={t('panel.starters')}>
+            <ul className="flex flex-wrap items-center gap-1.5 px-3 pb-2" aria-label={t('panel.starters')}>
               {starters.map(s => (
                 <li key={s.key} className="max-w-full">
                   <button
                     type="button"
                     title={s.title}
                     disabled={!model}
-                    className="max-w-full truncate rounded-full border border-nb-border/60 bg-nb-bg px-4 py-2 text-[15px] text-nb-fg shadow-sm transition-colors hover:bg-nb-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:opacity-40"
+                    className="max-w-full truncate rounded-full border border-nb-border/80 bg-nb-bg/90 px-3.5 py-1.5 text-[13px] font-medium text-nb-fg/90 transition-colors hover:border-nb-sky/60 hover:bg-nb-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:opacity-40"
                     onClick={s.run}>
                     {s.label}
                   </button>
@@ -544,6 +589,8 @@ export function App() {
       />
       <Composer
         active={active}
+        activeTab={!sharingDismissed ? activeTab : null}
+        onDismissActiveTab={() => setSharingDismissed(true)}
         mode={mode}
         model={model}
         models={models}

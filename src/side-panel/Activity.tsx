@@ -70,14 +70,25 @@ export function Activity({ rows, phase, start, end }: { rows: ToolRow[]; phase?:
   const [open, setOpen] = useState(false);
   const now = useNow(!!phase);
   const time = elapsed((phase ? now : (end ?? start)) - start);
+  const activeRow = [...rows].reverse().find(r => r.status === 'running');
+  const detailLabel = phase === 'working' && activeRow ? activityLine(activeRow).label : '';
   const status = phase ? (
     <>
-      <SpinnerIcon size={14} className="text-nb-link motion-safe:animate-spin" />
-      <span>{t(PHASES[phase])}</span>
-      <span className="tabular-nums opacity-60">{time}</span>
+      {phase === 'waiting' ? (
+        <SpinnerIcon size={14} className="text-nb-accent motion-safe:animate-spin" />
+      ) : (
+        <span aria-hidden className="inline-flex items-center gap-[3px] pr-0.5">
+          <span className="citrus-dot size-[4px] rounded-full bg-nb-sky" />
+          <span className="citrus-dot size-[4px] rounded-full bg-nb-sky" />
+          <span className="citrus-dot size-[4px] rounded-full bg-nb-sky" />
+        </span>
+      )}
+      <span className="font-normal text-nb-fg/90">{t(PHASES[phase])}</span>
+      <span className="shrink-0 text-xs tabular-nums text-nb-muted/75">{time}</span>
+      {detailLabel ? <span className="min-w-0 truncate text-xs text-nb-muted">· {detailLabel}</span> : null}
     </>
   ) : (
-    <span>{t('activity.worked', { time })}</span>
+    <span className="text-xs text-nb-muted">{t('activity.worked', { time })}</span>
   );
   return (
     <div className="flex flex-col gap-1" data-role="activity">
