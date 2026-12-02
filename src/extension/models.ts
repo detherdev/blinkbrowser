@@ -1,6 +1,6 @@
 // Resolves a conversation's live model and effort to a callable model and its profile, from the stored providers and
 // keys. The key leaves storage only to build the provider client.
-import { createModel, detectContext, makePair, resolveProfile } from '@src/llm';
+import { createModel, detectContext, isCloudEndpoint, makePair, resolveProfile } from '@src/llm';
 import {
   capabilityOf,
   findModel,
@@ -45,6 +45,12 @@ export async function resolveModel(pair: LivePair | null): Promise<ResolvedModel
     throw new ModelUnavailable(`${ref.model} did not pass the tool-calling test and cannot run the agent.`);
   }
   const keys = await keysStorage.get();
+  const apiKey = keys[found.provider.id]?.trim();
+  if (isCloudEndpoint(found.provider.kind, found.provider.baseUrl) && !apiKey) {
+    throw new ModelUnavailable(
+      `No API key is saved for ${found.provider.name || found.provider.kind}. Add and save your key in Settings → Providers.`,
+    );
+  }
   // Ollama and LM Studio are asked again at the start of each run: the window a server loads can change. A server that
   // answers and has not loaded the model clears the loaded mark, so an old loaded number never raises the window; a slow
   // or silent server keeps what was found before.
@@ -83,7 +89,7 @@ export async function resolveModel(pair: LivePair | null): Promise<ResolvedModel
   const chat = createModel({
     kind: found.provider.kind,
     modelName: found.model.name,
-    apiKey: keys[found.provider.id],
+    apiKey,
     baseUrl: found.provider.baseUrl,
     maxOutputTokens: profile.maxOutput,
     // Ollama and LM Studio take one request at a time by default; more wait in the extension, not on the server.

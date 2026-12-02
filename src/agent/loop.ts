@@ -882,6 +882,8 @@ export class AgentLoop {
     }
   }
 
+  #fastModelFailed = false;
+
   /** One model call; the reply is written when its stream ends, partial text kept on Stop. */
   async #stream(request: Request, isSalvage = false): Promise<TurnResult | 'aborted'> {
     const { emit, signal } = this.options;
@@ -889,7 +891,8 @@ export class AgentLoop {
     const hasImages = messages.some(
       m => Array.isArray(m.content) && m.content.some(part => part.type === 'image' || part.type === 'file'),
     );
-    const { model, decision } = selectModelForTurn(this.options.model, this.options.fastModel, {
+    const activeFast = this.#fastModelFailed ? undefined : this.options.fastModel;
+    const selected = selectModelForTurn(this.options.model, activeFast, {
       turn: this.#turns,
       consecutiveErrors: this.guards.state.errorsInRow,
       lastToolName: this.#lastToolName,
@@ -898,24 +901,41 @@ export class AgentLoop {
       contextTokens: this.estimate(request),
       isSalvage,
     });
+    let model = selected.model;
+    const { decision } = selected;
     const id = newId();
     emit({ type: 'message_start', id });
     let text = '';
-    const { reasoning, noneRetry } = turnEffort(model, decision.preferredEffort ?? model.reasoning);
-    const reply = await streamTurn({
-      chat: model.chat,
-      system: this.options.system,
-      messages,
-      tools: Object.fromEntries(tools.map(t => [t.name, { description: t.description, parameters: t.parameters }])),
-      maxOutputTokens: requestOutputLimit(model.profile),
-      reasoning,
-      noneRetry,
-      signal,
-      onTextDelta: delta => {
-        text += delta;
-        emit({ type: 'message_update', id, text });
-      },
-    });
+    const toolMap = Object.fromEntries(
+      tools.map(t => [t.name, { description: t.description, parameters: t.parameters }]),
+    );
+    const runWith = async (target: ResolvedModel, preferredEffort?: typeof target.reasoning) => {
+      const effort = turnEffort(target, preferredEffort ?? target.reasoning);
+      const out = await streamTurn({
+        chat: target.chat,
+        system: this.options.system,
+        messages,
+        tools: toolMap,
+        maxOutputTokens: requestOutputLimit(target.profile),
+        reasoning: effort.reasoning,
+        noneRetry: effort.noneRetry,
+        signal,
+        onTextDelta: delta => {
+          text += delta;
+          emit({ type: 'message_update', id, text });
+        },
+      });
+      return { reply: out, ...effort };
+    };
+    let { reply, reasoning, noneRetry } = await runWith(model, decision.preferredEffort);
+    // If the optional Lane-1 fast model errors (e.g. 401/402/429/outage) before emitting text, disable it for the
+    // rest of the run and transparently fall back to the primary default model on the same turn.
+    if (activeFast && model === activeFast && reply.error && !reply.text && reply.finish !== 'aborted') {
+      this.#fastModelFailed = true;
+      model = this.options.model;
+      text = '';
+      ({ reply, reasoning, noneRetry } = await runWith(model));
+    }
     learnFrom(model, reply);
     if (reply.reasoningDropped) await this.#noteDropped();
     if (reply.imagesDropped) await this.#noteOnce('images', IMAGES_DROPPED);
