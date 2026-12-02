@@ -95,7 +95,7 @@ defineCheck({
       await panel(id, 'fill', { label: 'Edit', text: 'An edited question', submit: true });
       const edited = await waitForText(id, 'Answer to the edited question.');
       report.edited = edited.transcript.includes('An edited question') && !edited.transcript.includes('Send the reply');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as unknown[];
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as unknown[];
       report.editedSent = JSON.stringify(requests.at(-1)).includes('An edited question');
       await until(
         async () => (await read()).status,

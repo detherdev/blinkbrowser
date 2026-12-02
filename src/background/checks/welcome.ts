@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // Onboarding. With no model, the panel's readiness check says a model is needed and links to the welcome page's model
 // step. There, "Local" with LM Studio at the fixture server's fake model lists it, tests its tool calling and makes it
 // the default; Next waits for that, and Set it later is turned off by it; the tips show; Finish marks onboarding done.
@@ -31,7 +32,7 @@ defineCheck({
   title: 'Onboarding',
   description: 'The readiness check in the panel, the welcome page and its local-model setup, Finish.',
   async run() {
-    await fetch('http://localhost:8787/__llm/reset', { method: 'POST' });
+    await fetch(`${FIXTURE_ORIGIN}/__llm/reset`, { method: 'POST' });
     const before = await chrome.storage.local.get(['nb.providers', 'nb.settings']);
     await chrome.storage.local.set({
       'nb.providers': [],
@@ -64,8 +65,8 @@ defineCheck({
     await waitForLoad(welcome.id!);
     await sleep(600);
     try {
-      const first = await bodyWith('Welcome to Nanobrowser');
-      const coachMark = first.includes('Pin Nanobrowser to the toolbar');
+      const first = await bodyWith('Welcome to Citrus');
+      const coachMark = first.includes('Pin Citrus to the toolbar');
       const welcomeImage = await chrome.tabs.captureVisibleTab(welcome.windowId, { format: 'png' });
       await page('click', { label: 'Next' });
       await bodyWith('Pick a model: run one on your computer');
@@ -74,7 +75,7 @@ defineCheck({
       await page('click', { label: 'Local' });
       await sleep(200);
       await page('select', { label: 'Server', value: 'lmstudio' });
-      await page('fill', { label: 'Server address', text: 'http://localhost:8787/__llm' });
+      await page('fill', { label: 'Server address', text: `${FIXTURE_ORIGIN}/__llm` });
       await sleep(200);
       await page('click', { label: 'Connect' });
       await bodyWith('Test and use this model');
@@ -106,7 +107,7 @@ defineCheck({
         settingsOpened,
         locked,
         readinessSaid:
-          readiness.includes('Choose a model to start') && readiness.includes('Nanobrowser needs a model to chat.'),
+          readiness.includes('Choose a model to start') && readiness.includes('Citrus needs a model to chat.'),
         coachMark,
         nextWaits,
         laterOff,

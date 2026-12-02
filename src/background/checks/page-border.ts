@@ -7,7 +7,7 @@ import { defineCheck } from './registry';
 import { sleep, waitForLoad } from './helpers';
 import { FIXTURE_PROVIDER, panel, scriptReplies, seedFixtureModel } from './panel-chat';
 
-const FIXTURES = 'http://localhost:8787';
+const FIXTURES = FIXTURE_ORIGIN;
 
 /** Whether the tab's page has the border element. */
 async function hasBorder(tabId: number): Promise<boolean> {
@@ -40,14 +40,14 @@ async function go(tabId: number, way: 'back' | 'forward', page: string, border: 
   return until(() => hasBorder(tabId), border);
 }
 
-/** How blue the image's left edge is, halfway down: the border is blue and violet over a white page. */
-async function edgeBlue(base64: string): Promise<number> {
+/** How orange the image's left edge is, halfway down: the Citrus border is tangerine and sunburst over a white page. */
+async function edgeCitrus(base64: string): Promise<number> {
   const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = canvas.getContext('2d')!;
   context.drawImage(bitmap, 0, 0);
   const [r, , b] = context.getImageData(2, Math.floor(bitmap.height / 2), 1, 1).data;
-  return b - r;
+  return r - b;
 }
 
 /** The last image the fake model received. */
@@ -97,7 +97,7 @@ defineCheck({
       report.notOnOtherTab = !(await hasBorder(other.id!));
       await sleep(400);
       const { data } = await sendRaw<{ data: string }>(id, undefined, 'Page.captureScreenshot', { format: 'png' });
-      const withBorder = await edgeBlue(data);
+      const withBorder = await edgeCitrus(data);
       report.controlShowsBorder = withBorder > 30;
       report.image = `data:image/png;base64,${data}`;
       report.goneWhenDone = await until(
@@ -106,7 +106,7 @@ defineCheck({
         10_000,
       );
       const sent = await lastImageSent();
-      const inImage = sent ? await edgeBlue(sent) : null;
+      const inImage = sent ? await edgeCitrus(sent) : null;
       report.screenshotWithout = inImage !== null && inImage < 15;
       report.edges = { withBorder, inImage };
 

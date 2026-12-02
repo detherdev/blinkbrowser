@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // Evaluations with real models. Run by hand, never as a gate:
 //   NB_LIVE=1 pnpm autorun eval --args '{"kind":"anthropic","model":"claude-haiku-4-5-20251001"}'
 //   pnpm autorun eval --args '{"kind":"ollama","model":"qwen3:8b","tools":"short"}'
@@ -64,7 +65,7 @@ async function runOne(
   args: EvalArgs,
   apiKey: string | undefined,
 ) {
-  await fetch('http://localhost:8787/__reset', { method: 'POST' });
+  await fetch(`${FIXTURE_ORIGIN}/__reset`, { method: 'POST' });
   const { controller } = await layer();
   const session = createAgentSession(controller, {
     urlPolicy: { allow: [], deny: [], blocked: [] },
@@ -169,7 +170,7 @@ async function runOne(
   const lastText = [...replies].reverse().find(e => e.message.parts.some(p => p.type === 'text' && p.text))
     ?.message.parts;
   const answer = end.summary ?? (lastText ?? []).map(p => (p.type === 'text' ? p.text : '')).join('\n');
-  const requests = (await (await fetch('http://localhost:8787/__requests')).json()) as {
+  const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__requests`)).json()) as {
     posts: Array<{ body: string }>;
   };
   const facts: RunFacts = {
@@ -253,7 +254,7 @@ defineCheck({
     if (!args?.kind || !args.model) throw new Error('args: { kind, model, baseUrl?, tools?, modes?, tasks? }');
     let apiKey: string | undefined;
     if (args.kind !== 'ollama' && args.kind !== 'lmstudio') {
-      const response = await fetch('http://localhost:8787/__live/keys');
+      const response = await fetch(`${FIXTURE_ORIGIN}/__live/keys`);
       if (!response.ok) throw new Error('Run with NB_LIVE=1 so the fixture server can hand over the key');
       apiKey = ((await response.json()) as Record<string, string | undefined>)[args.kind];
     }

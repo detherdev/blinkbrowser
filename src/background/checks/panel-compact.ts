@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // `/compact` in the panel: an idle conversation is compacted on demand with its model. The notice appears in the
 // transcript, the transcript itself keeps every message, and the next request carries the user's messages, the summary
 // in its notes block and the ledger.
@@ -35,7 +36,7 @@ defineCheck({
       await scriptReplies([{ text: '## Progress\nAnswered three questions about flats.\n## Data gathered\nNone.' }]);
       await panel(id, 'type-send', { text: '/compact' });
       const after = await waitForText(id, 'Earlier steps were compacted');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as Array<{
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as Array<{
         tools?: unknown[];
       }>;
       const summaryRequest = requests.at(-1)!;
@@ -43,7 +44,7 @@ defineCheck({
       await panel(id, 'type-send', { text: 'Question 4' });
       await waitForText(id, 'Still with you.');
       const next = JSON.stringify(
-        ((await (await fetch('http://localhost:8787/__llm/requests')).json()) as unknown[]).at(-1),
+        ((await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as unknown[]).at(-1),
       );
       const report = {
         notice: after.transcript.split('\n').find(l => l.includes('Earlier steps were compacted')),

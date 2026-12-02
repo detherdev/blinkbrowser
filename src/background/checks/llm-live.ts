@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // One streamed tool call per provider, in the MV3 worker. Run with NB_LIVE=1 pnpm autorun llm-live. The keys come from
 // the fixture server's environment and are never stored, returned or logged.
 import { streamTurn, createModel } from '@src/llm';
@@ -15,7 +16,7 @@ defineCheck({
   title: 'Live tool call per provider (worker)',
   description: 'Streams one tool call from Anthropic, OpenAI and Gemini in the service worker. Needs NB_LIVE=1.',
   async run(args) {
-    const response = await fetch('http://localhost:8787/__live/keys');
+    const response = await fetch(`${FIXTURE_ORIGIN}/__live/keys`);
     if (!response.ok) throw new Error('Run with NB_LIVE=1 so the fixture server can hand over the keys');
     const keys = (await response.json()) as Record<string, string | undefined>;
     const models = (args.models as typeof MODELS | undefined) ?? MODELS;

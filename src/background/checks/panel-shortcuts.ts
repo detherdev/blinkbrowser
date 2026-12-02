@@ -13,7 +13,7 @@ const options = (op: string, extra: Record<string, unknown> = {}) =>
   chrome.runtime.sendMessage({ nbTest: 'options', op, ...extra }) as Promise<{ ok: boolean; body?: string }>;
 
 async function lastUserText(): Promise<string> {
-  const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as Array<{
+  const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as Array<{
     messages: Array<{ role: string; content: unknown }>;
   }>;
   return (requests.at(-1)?.messages ?? [])
@@ -72,7 +72,7 @@ defineCheck({
       await panel(id, 'type-send', { text: '/blocked' });
       await sleep(800);
       const blocked = await panel(id, 'read');
-      const requestsAfterBlocked = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as unknown[];
+      const requestsAfterBlocked = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as unknown[];
 
       // The launcher: `/page` and Enter picks the shortcut.
       await scriptReplies([{ text: 'The page is called Kq7Answer.' }]);

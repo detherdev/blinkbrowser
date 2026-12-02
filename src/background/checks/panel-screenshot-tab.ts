@@ -45,7 +45,7 @@ defineCheck({
       ]);
       await panel(id, 'type-send', { text: 'What is on this page?' });
       await waitForText(id, 'A page with text and form controls.');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as Array<{
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as Array<{
         messages: unknown[];
       }>;
       const first = JSON.stringify(requests.at(-2)?.messages ?? []);

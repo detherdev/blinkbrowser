@@ -7,7 +7,7 @@ import { defineCheck } from './registry';
 import { sleep, waitForLoad } from './helpers';
 import { FIXTURE_PROVIDER, panel, scriptReplies, seedFixtureModel, waitForText } from './panel-chat';
 
-const LLM = 'http://localhost:8787/__llm';
+const LLM = `${FIXTURE_ORIGIN}/__llm`;
 const options = (op: string, extra: Record<string, unknown> = {}) =>
   chrome.runtime.sendMessage({ nbTest: 'options', op, ...extra }) as Promise<{ ok: boolean }>;
 const settings = async () =>

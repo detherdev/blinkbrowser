@@ -39,7 +39,7 @@ defineCheck({
       await scriptReplies([{ text: 'Noted.' }]);
       await panel(fixture.id!, 'type-send', { text: 'Who do I work for?' });
       await waitForText(fixture.id!, 'Noted.');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as Array<{
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as Array<{
         messages: Array<{ role: string; content: unknown }>;
       }>;
       const system = JSON.stringify(requests.at(-1)?.messages.filter(m => m.role === 'system') ?? []);

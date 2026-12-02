@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // Context detection for a local server: an "Ollama" provider pointed at the fixture server, which answers `/api/ps`
 // with a 12,288-token context. A run detects it, stores it, and the profile is lowered from the 32k the user set; a
 // larger detected value would not raise it.
@@ -17,7 +18,7 @@ defineCheck({
         {
           ...FIXTURE_PROVIDER,
           kind: 'ollama',
-          baseUrl: 'http://localhost:8787/__llm',
+          baseUrl: `${FIXTURE_ORIGIN}/__llm`,
           models: [{ name: 'fixture-model', overrides: { contextWindow: 32_768 } }],
         },
       ],

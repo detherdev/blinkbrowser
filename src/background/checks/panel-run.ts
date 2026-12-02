@@ -52,7 +52,7 @@ defineCheck({
       const stored = await getRun(scope?.tabs[id]?.conversationId ?? '');
       report.queueStored = !!stored?.steering.some(q => q.text === 'Also count the words');
       await waitForText(id, 'Answered with the steering.');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as unknown[];
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as unknown[];
       report.steeringDelivered = JSON.stringify(requests.at(-1)).includes('Also count the words');
       await until(
         async () => (await panel(id, 'read')).status,
@@ -94,10 +94,10 @@ defineCheck({
       await until(status, s => s === 'Stopped', 'stopped');
       report.historyOpenAfterStop = !(await panel(id, 'read')).disabled?.includes('History');
       // Stop says so in the transcript, and the next run's model is told the last one was stopped.
-      report.stopNotice = (await panel(id, 'read')).body.includes('What should Nanobrowser do instead?');
+      report.stopNotice = (await panel(id, 'read')).body.includes('What should Citrus do instead?');
       await panel(id, 'type-send', { text: 'Carry on' });
       await waitForText(id, 'Carried on after Stop.');
-      const afterStop = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as unknown[];
+      const afterStop = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as unknown[];
       report.stopNoteSent = JSON.stringify(afterStop.at(-1)).includes('the user stopped the run');
       await until(status, s => s === 'Done', 'done 3');
 

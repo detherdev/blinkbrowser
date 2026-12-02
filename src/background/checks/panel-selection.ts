@@ -41,7 +41,7 @@ defineCheck({
       // The quote alone, with nothing typed, in a new conversation (the by-hand check found this failing).
       await panel(id, 'type-send', { text: '' });
       const after = await waitForText(id, 'It says the kettle costs 49.90.');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as Array<{
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as Array<{
         messages: Array<{ role: string; content: unknown }>;
       }>;
       const userText = requests

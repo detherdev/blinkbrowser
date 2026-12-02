@@ -10,7 +10,7 @@ import { defineCheck } from './registry';
 import { sleep, waitForLoad } from './helpers';
 import { FIXTURE_PROVIDER, panel, scriptReplies, seedFixtureModel, waitForText } from './panel-chat';
 
-const LLM = 'http://localhost:8787/__llm';
+const LLM = `${FIXTURE_ORIGIN}/__llm`;
 
 interface Recorded {
   reasoning_effort?: string;

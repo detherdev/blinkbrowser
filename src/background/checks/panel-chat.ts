@@ -1,10 +1,11 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // The chat, end to end: the panel page (opened in a tab, since a side panel needs a user gesture) talks to the worker
 // over the panel protocol, the worker calls the fixture server's fake OpenAI-compatible model through the real provider
 // path, and the conversation survives the panel closing, also mid-reply.
 import { defineCheck } from './registry';
 import { sleep, waitForLoad } from './helpers';
 
-const FIXTURES = 'http://localhost:8787';
+const FIXTURES = FIXTURE_ORIGIN;
 
 export const FIXTURE_PROVIDER = {
   id: 'fixture',

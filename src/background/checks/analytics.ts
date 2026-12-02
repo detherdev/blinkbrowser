@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // Analytics in a real worker, against the fixture server's fake PostHog endpoint (an autorun build sends only there):
 // the ping once a day, nothing while a switch is off, turning usage counts off clears them, a failed send tried again
 // and dropped after three, a real install's week, Delete everything keeping the switches, an old version's "off"
@@ -23,7 +24,7 @@ import { dayOf, isoWeek } from '@src/extension/analytics-payload';
 import { defineCheck } from './registry';
 import { sleep } from './helpers';
 
-const FAKE = 'http://localhost:8787/__posthog';
+const FAKE = `${FIXTURE_ORIGIN}/__posthog`;
 const KEYS = [...ANALYTICS_KEYS, 'nb.settings', UPGRADE_KEY];
 
 const received = async () => (await (await fetch(`${FAKE}/events`)).json()) as Array<SentEvent & { api_key: string }>;

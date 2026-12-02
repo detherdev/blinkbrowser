@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // Attachments in the panel: files dropped on the composer are written to the blob store, shown as chips, checked again
 // and moved to the conversation on send. A text file reaches the model inside the boundary with its label; a PDF is
 // refused; an image is not sent to a model without vision. The canary, in the file's name and text, never stands
@@ -39,7 +40,7 @@ defineCheck({
       await scriptReplies([{ text: 'The meeting is at 3pm.' }]);
       await panel(id, 'type-send', { text: 'What time is the meeting?' });
       const after = await waitForText(id, 'The meeting is at 3pm.');
-      const requests = (await (await fetch('http://localhost:8787/__llm/requests')).json()) as Array<{
+      const requests = (await (await fetch(`${FIXTURE_ORIGIN}/__llm/requests`)).json()) as Array<{
         messages: Array<{ role: string; content: unknown }>;
       }>;
       const request = requests.at(-1)!;

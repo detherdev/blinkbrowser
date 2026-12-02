@@ -1,3 +1,4 @@
+import { FIXTURE_ORIGIN } from '../fixtures-config';
 // Voice input in headless Chrome, with Chrome's fake microphone (a tone, allowed without a prompt) and the fixture
 // server's fake OpenAI voice model. With no voice model chosen, the microphone button says to choose one in Settings;
 // Settings → Providers → Voice input offers the OpenAI provider's voice model once it has a key; a recording then
@@ -7,7 +8,7 @@ import { defineCheck } from './registry';
 import { sleep, waitForLoad } from './helpers';
 import { FIXTURE_PROVIDER, openPanelTab, panel, seedFixtureModel } from './panel-chat';
 
-const FIXTURES = 'http://localhost:8787';
+const FIXTURES = FIXTURE_ORIGIN;
 const VOICE_PROVIDER = {
   id: 'voice-fixture',
   kind: 'openai',
