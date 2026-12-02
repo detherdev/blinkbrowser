@@ -23,6 +23,14 @@ function Svg({ size = 16, className = '', children }: IconProps & { children: Re
 }
 
 /** New chat: a pen over an open square. */
+/** Floating on-page command bar icon: a sleek floating pill over a browser frame. */
+export const FloatingBarIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <rect x="6.5" y="7.5" width="11" height="4" rx="2" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
 export const NewChatIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />

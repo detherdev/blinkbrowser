@@ -2,6 +2,9 @@
 // It finds what the accessibility tree leaves out (a clickable div is a nameless generic node there) and gives
 // geometry to the window and the budget. Live input values in the snapshot are never printed.
 
+/** Attribute marking internal browser-operator UI overlays that perception must ignore. */
+export const OPERATOR_OVERLAY_ATTR = 'data-citrus-overlay';
+
 /** The computed styles requested, in this order (about ten). */
 export const LAYOUT_STYLES = [
   'display',
@@ -90,6 +93,10 @@ export interface LayoutDocument {
   byBackendId: Map<number, LayoutNode>;
   /** Snapshot index of each child document's owner element, by the child document's position in the snapshot. */
   ownerOfDocument: Map<number, number>;
+  /** Snapshot indices belonging to internal Citrus operator overlays (excluded from perception). */
+  excludedIndices?: ReadonlySet<number>;
+  /** Backend DOM node IDs belonging to internal Citrus operator overlays (excluded from perception). */
+  excludedBackendIds?: ReadonlySet<number>;
   /** The text digest of an element: text nodes concatenated as they are. */
   digest(index: number, max?: number): string;
   /**
@@ -246,6 +253,26 @@ export function decodeSnapshot(snapshot: RawSnapshot, scale = 1): LayoutDocument
       byIndex[i] = node;
       byBackendId.set(node.backendNodeId, node);
     }
+    const excludedIndices = new Set<number>();
+    const excludedBackendIds = new Set<number>();
+    const overlayMemo = new Map<number, boolean>();
+    const isOperatorOverlay = (idx: number): boolean => {
+      if (idx < 0) return false;
+      const cached = overlayMemo.get(idx);
+      if (cached !== undefined) return cached;
+      const hit =
+        (byIndex[idx] !== undefined && OPERATOR_OVERLAY_ATTR in byIndex[idx].attrs) ||
+        isOperatorOverlay(parent[idx] ?? -1);
+      overlayMemo.set(idx, hit);
+      if (hit) {
+        excludedIndices.add(idx);
+        const bid = n.backendNodeId?.[idx];
+        if (bid) excludedBackendIds.add(bid);
+      }
+      return hit;
+    };
+    for (let i = 0; i < count; i++) isOperatorOverlay(i);
+
     const ownerOfDocument = new Map<number, number>();
     const cdi = n.contentDocumentIndex;
     cdi?.index.forEach((ownerIndex, k) => ownerOfDocument.set(cdi.value[k], ownerIndex));
@@ -259,6 +286,8 @@ export function decodeSnapshot(snapshot: RawSnapshot, scale = 1): LayoutDocument
       byIndex,
       byBackendId,
       ownerOfDocument,
+      excludedIndices,
+      excludedBackendIds,
       digest: (index: number, max = 80) => digestOf(index, max),
       text: (index: number, max = 120) => digestText(textOf(index, ' '), max),
     };

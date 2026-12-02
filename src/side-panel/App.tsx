@@ -35,7 +35,7 @@ import { installTestHook } from './test-hook';
 import type { SavedShortcut } from '@src/store/shortcuts';
 import { useShortcuts } from '@src/ui/shortcuts';
 import { AutoNotice } from '@src/ui/auto-notice';
-import { HistoryIcon, LogoMark, NewChatIcon, SettingsIcon } from '@src/ui/icons';
+import { FloatingBarIcon, HistoryIcon, LogoMark, NewChatIcon, SettingsIcon } from '@src/ui/icons';
 import { websiteUrl } from '@src/ui/links';
 
 const NO_PROVIDERS: ProviderConfig[] = [];
@@ -442,6 +442,16 @@ export function App() {
           </button>
         ) : null}
         <span className="flex-1" />
+        <IconButton
+          label="Floating page bar"
+          title="Collapse sidebar to floating command bar on top of the page (Alt+Shift+K)"
+          onClick={() => {
+            if (!client) return;
+            client.send({ type: 'open-floating-bar', tabId: client.tabId });
+            setTimeout(() => window.close(), 60);
+          }}>
+          <FloatingBarIcon />
+        </IconButton>
         <IconButton label={t('panel.newChat')} onClick={() => newChat(confirmNewChat)}>
           <NewChatIcon />
         </IconButton>

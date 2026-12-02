@@ -13,6 +13,7 @@ import type {
 } from '@src/store/types';
 
 export const PANEL_PORT_NAME = 'nb-panel';
+export const OVERLAY_PORT_NAME = 'nb-overlay';
 
 export interface AttachmentRef {
   id: string;
@@ -79,6 +80,8 @@ export type PanelCommand =
   | { type: 'voice-used' }
   /** Brings a parallel worker / winning race tab into focus. */
   | { type: 'focus-tab'; tabId: number }
+  /** Collapses the side panel into the on-page floating Citrus Command Bar. */
+  | { type: 'open-floating-bar'; tabId: number }
   /** Invokes a saved CompiledSkill directly at native CDP speed (0-LLM replay + Lane-1 self-heal). */
   | {
       type: 'run-skill';

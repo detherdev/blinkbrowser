@@ -1,6 +1,6 @@
 // The worker's end of the panel protocol. Only the extension's own panel page may connect: there is no external
 // listener, and a port from anything else is closed at once.
-import { PANEL_PORT_NAME } from '@src/ui/protocol';
+import { OVERLAY_PORT_NAME, PANEL_PORT_NAME } from '@src/ui/protocol';
 import type { PanelCommand, PanelEvent } from '@src/ui/protocol';
 import type { PanelConnection, RunManager } from './run-manager';
 import { observeCommand } from './analytics';
@@ -8,8 +8,15 @@ import { observeCommand } from './analytics';
 export function listenForPanels(manager: RunManager): void {
   const panelUrl = chrome.runtime.getURL('/sidepanel.html');
   chrome.runtime.onConnect.addListener(port => {
-    if (port.name !== PANEL_PORT_NAME) return;
-    if (port.sender?.id !== chrome.runtime.id || !port.sender?.url?.startsWith(panelUrl)) {
+    const isSidePanel = port.name === PANEL_PORT_NAME;
+    const isOverlay = port.name === OVERLAY_PORT_NAME;
+    if (!isSidePanel && !isOverlay) return;
+    const overlayTabId = isOverlay ? port.sender?.tab?.id : undefined;
+    if (
+      port.sender?.id !== chrome.runtime.id ||
+      (isSidePanel && !port.sender?.url?.startsWith(panelUrl)) ||
+      (isOverlay && overlayTabId === undefined)
+    ) {
       port.disconnect();
       return;
     }
@@ -41,7 +48,10 @@ export function listenForPanels(manager: RunManager): void {
     // queued: a command can be waiting for that very card (sharing a tab another conversation holds), and the card
     // it answers is already open.
     let queue = Promise.resolve();
-    port.onMessage.addListener((command: PanelCommand) => {
+    port.onMessage.addListener((raw: PanelCommand) => {
+      // Pin overlay commands strictly to the sender's own tab ID.
+      const command: PanelCommand =
+        overlayTabId !== undefined && 'tabId' in raw ? ({ ...raw, tabId: overlayTabId } as PanelCommand) : raw;
       observeCommand(command);
       if (command.type === 'answer') {
         void run(command);

@@ -4,6 +4,7 @@
 import type { Controller, Session, SessionConfig, TabsData } from '@src/browser-control';
 import type { LayerPort } from '@src/agent/ports';
 import type { PageBorder } from './border';
+import type { CitrusCursor } from './cursor';
 
 /** The extension's labels, defused wherever page text holds them. */
 export const AGENT_LABELS = [
@@ -45,15 +46,50 @@ function dialogOpen(session: Session, tabId: number): boolean {
   return session.hasTab(tabId) && session.controller.tabState(tabId).pending.some(m => m.kind === 'dialog');
 }
 
-/** The loop's view of a session (src/agent/ports.ts). A screenshot fades the page border out first. */
-export function layerPort(session: Session, border?: Pick<PageBorder, 'around'>): LayerPort {
+const CURSOR_LABELS: Record<string, string> = {
+  click: 'Click',
+  hover: 'Hover',
+  set: 'Typing',
+  type: 'Typing',
+  fill_form: 'Filling form',
+  clear_overlay: 'Cleared trap',
+  navigate: 'Navigating…',
+  scroll: 'Scrolling',
+  inspect_media: 'Checking video…',
+};
+
+/** The loop's view of a session (src/agent/ports.ts). Fades border/overlays for screenshots and drives live Citrus cursor. */
+export function layerPort(session: Session, border?: Pick<PageBorder, 'around'>, cursor?: CitrusCursor): LayerPort {
   return {
-    call: (tool, args, signal) => {
+    call: async (tool, args, signal) => {
+      const targetTab =
+        typeof args.tabId === 'number'
+          ? args.tabId
+          : typeof (args.target as { ref?: string } | undefined)?.ref === 'string'
+            ? (session.controller.registry.get((args.target as { ref: string }).ref)?.tabId ?? session.activeTabId)
+            : session.activeTabId;
+
+      if (cursor && targetTab !== null && ['navigate', 'scroll', 'inspect_media', 'fill_form'].includes(tool)) {
+        cursor.status(targetTab, CURSOR_LABELS[tool] ?? tool);
+      }
+
       const run = () => session.call(tool, args, { signal });
-      if (tool !== 'screenshot' || !border) return run();
-      const tabId = screenshotTab(session, args);
-      if (tabId === null || dialogOpen(session, tabId)) return run();
-      return border.around(tabId, run);
+      const result =
+        tool === 'screenshot' && border
+          ? (() => {
+              const tabId = screenshotTab(session, args);
+              return tabId === null || dialogOpen(session, tabId) ? run() : border.around(tabId, run);
+            })()
+          : run();
+      const resolved = await result;
+
+      if (cursor && targetTab !== null && resolved.ok) {
+        const pt = (resolved.data as { point?: { x?: number; y?: number } } | undefined)?.point;
+        if (pt && typeof pt.x === 'number' && typeof pt.y === 'number') {
+          cursor.move(targetTab, pt.x, pt.y, CURSOR_LABELS[tool] ?? tool, tool === 'click' || tool === 'clear_overlay');
+        }
+      }
+      return resolved;
     },
     async tabs() {
       const result = await session.call('tabs', { action: 'list' });

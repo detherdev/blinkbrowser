@@ -271,7 +271,11 @@ export function completeFieldFacts(frame: FrameCapture, doc: LayoutDocument | un
 }
 
 /** Converts one frame's AX nodes into outline nodes (the frame's document children). */
-export function buildFrameTree(frame: FrameCapture, stats: TreeStats = { deepCut: 0 }): ONode[] {
+export function buildFrameTree(
+  frame: FrameCapture,
+  stats: TreeStats = { deepCut: 0 },
+  excludedBackendIds?: ReadonlySet<number>,
+): ONode[] {
   const byId = new Map(frame.nodes.map(n => [n.nodeId, n]));
   const base = { frameId: frame.frameId, sessionId: frame.sessionId, loaderId: frame.loaderId };
   /** The values masked so far, in document order, as they would appear inside a name. */
@@ -280,6 +284,7 @@ export function buildFrameTree(frame: FrameCapture, stats: TreeStats = { deepCut
   const convert = (id: string, depth: number): ONode[] => {
     const node = byId.get(id);
     if (!node) return [];
+    if (excludedBackendIds && node.backendDOMNodeId && excludedBackendIds.has(node.backendDOMNodeId)) return [];
     if (depth > MAX_TREE_DEPTH) {
       stats.deepCut++;
       return [];
@@ -529,7 +534,11 @@ export function stitchFrames(capture: Capture): {
   for (const frame of capture.frames) {
     if (frame.status !== 'captured') continue;
     const doc = layout.get(frame.frameId);
-    let tree = buildFrameTree({ ...frame, fields: completeFieldFacts(frame, doc) }, depthStats);
+    let tree = buildFrameTree(
+      { ...frame, fields: completeFieldFacts(frame, doc) },
+      depthStats,
+      doc?.excludedBackendIds,
+    );
     if (doc) {
       const enriched = enrichFrame(tree, doc, {
         frameId: frame.frameId,

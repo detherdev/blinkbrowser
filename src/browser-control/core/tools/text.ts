@@ -78,7 +78,12 @@ function readBack(wanted: string, got: string | null, masked: boolean): ActionRe
 }
 
 /** Focuses a field with a trusted click; the key guard is armed after it. */
-async function focusForText(ctx: ToolContext, target: ResolvedTarget, timeoutMs?: number, prechecked?: Actionable) {
+async function focusForText(
+  ctx: ToolContext,
+  target: ResolvedTarget,
+  timeoutMs?: number,
+  prechecked?: Actionable,
+): Promise<Actionable> {
   const actionable =
     prechecked ?? (await waitForActionable(ctx, target, { pointer: true, editable: true, budgetMs: timeoutMs }));
   const state = await stateOf(ctx, target);
@@ -91,6 +96,7 @@ async function focusForText(ctx: ToolContext, target: ResolvedTarget, timeoutMs?
       });
     }
   }
+  return actionable;
 }
 
 function guardedOf(target: ResolvedTarget): GuardedElement {
@@ -272,7 +278,7 @@ async function setText(
   gate: GateResult,
   actionable?: Actionable,
 ): Promise<ToolOutcome> {
-  await focusForText(ctx, target, args.timeoutMs, actionable);
+  const focused = await focusForText(ctx, target, args.timeoutMs, actionable);
   const { cdp } = await ctx.attach();
   const probe = ctx.tab().probe!;
   const before = await stateOf(ctx, target);
@@ -343,7 +349,7 @@ async function setText(
     newTab: evidence.newTab,
     ...(evidence.downloads ? { downloads: evidence.downloads } : {}),
   });
-  return withPageState(ctx, args.observe, { receipt });
+  return withPageState(ctx, args.observe, { receipt, data: { point: focused.point } });
 }
 
 /** Declarative and idempotent: the control already has the value, so nothing is dispatched (and nothing judged). */

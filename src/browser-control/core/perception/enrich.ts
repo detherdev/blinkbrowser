@@ -121,6 +121,7 @@ export function enrichFrame(
 
   for (const node of doc.byIndex) {
     if (!node || node.tag === '#text') continue;
+    if (doc.excludedIndices?.has(node.index)) continue;
     // A native checkbox or radio that is not rendered (display: none): promoted onto its visible label.
     if (
       node.tag === 'input' &&

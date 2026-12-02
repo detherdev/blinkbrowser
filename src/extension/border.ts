@@ -133,6 +133,7 @@ export function setBorder(state: BorderState): Promise<void> | void {
     remove();
     const host = document.createElement('div');
     host.setAttribute('aria-hidden', 'true');
+    host.setAttribute('data-citrus-overlay', '');
     host.setAttribute('data-nanobrowser-border', '');
     host.style.cssText =
       'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block;contain:strict';
@@ -166,10 +167,20 @@ export function setBorder(state: BorderState): Promise<void> | void {
     g[KEY] = b;
   }
   const glow = b.glow;
+  const setExtras = (opacity: string) => {
+    const anyG = globalThis as unknown as {
+      __citrusCursor?: { wrap?: HTMLElement };
+      __citrusFloatingBar?: { shell?: HTMLElement };
+    };
+    if (anyG.__citrusCursor?.wrap) anyG.__citrusCursor.wrap.style.opacity = opacity;
+    if (anyG.__citrusFloatingBar?.shell) anyG.__citrusFloatingBar.shell.style.opacity = opacity;
+  };
   if (state === 'on') {
     glow.style.opacity = '1';
+    setExtras('1');
     return;
   }
+  setExtras('0');
   if (glow.style.opacity === '0') return;
   // A hidden tab paints nothing until the capture, so the border can go at once.
   if (document.visibilityState === 'hidden') {

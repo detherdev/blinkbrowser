@@ -1,6 +1,8 @@
 // The side panel belongs to the tab. The manifest sets no default path, so a tab has no panel until the user opens it
 // there. `chrome.sidePanel.open` is accepted only inside the user's gesture, so it is called synchronously in the
 // handler, before any await.
+import { toggleFloatingBar } from './floating-bar';
+
 export const PANEL_PATH = 'sidepanel.html';
 const TEST_PANEL_PATH = 'testpanel.html';
 
@@ -19,6 +21,7 @@ chrome.action.onClicked.addListener(tab => {
 chrome.commands.onCommand.addListener((command, tab) => {
   if (tab?.id === undefined) return;
   if (command === 'open-panel') openPanel(tab.id);
+  if (command === 'toggle-overlay') void toggleFloatingBar(tab.id);
   // The layer's test panel is a developer tool; it has no button.
   if (command === 'open-test-panel') openPanel(tab.id, TEST_PANEL_PATH);
 });

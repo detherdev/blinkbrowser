@@ -1136,7 +1136,7 @@ export function probeMain(): void {
       const walkRoot = (root: Document | ShadowRoot) => {
         const list = typeof root.elementsFromPoint === 'function' ? root.elementsFromPoint(x, y) : [];
         for (const el of list) {
-          if (seen.has(el)) continue;
+          if (seen.has(el) || el.hasAttribute('data-citrus-overlay')) continue;
           seen.add(el);
           collected.push(el);
           if (el.shadowRoot) walkRoot(el.shadowRoot);
@@ -1240,7 +1240,7 @@ export function probeMain(): void {
       const list = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(x, y) : [];
       const cleared: string[] = [];
       for (const el of list.slice(0, 8)) {
-        if (!(el instanceof HTMLElement)) continue;
+        if (!(el instanceof HTMLElement) || el.hasAttribute('data-citrus-overlay')) continue;
         const tag = el.tagName.toLowerCase();
         if (tag === 'html' || tag === 'body' || tag === 'video' || tag === 'canvas') continue;
         const st = getComputedStyle(el);
