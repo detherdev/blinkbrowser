@@ -377,6 +377,22 @@ defineCheck({
         await openFloatingBar(tab.tabId);
         await sleep(300);
         cursor.move(tab.tabId, 160, 210, 'Click', true);
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.tabId },
+          func: () => {
+            const api = (globalThis as unknown as { __citrusFloatingBar?: { previewAnswer?: (m: string) => void } })
+              .__citrusFloatingBar;
+            api?.previewAnswer?.(
+              [
+                'Based on **2026 testing**, the top distance drivers are:',
+                '1. **Callaway Quantum Max — #1 overall** (255.2 avg. yds). Best all-around distance head.',
+                '2. **TaylorMade Qi4D LS — #2** (253.6 avg. yds). Low-spin tour profile.',
+                '**Key buying tip**',
+                '- Get fitted for shaft flex and loft ([Fitting Guide](https://example.com/fit)).',
+              ].join('\n'),
+            );
+          },
+        });
         await sleep(250);
 
         // Verify both overlays exist on documentElement with aria-hidden="true"
@@ -394,7 +410,9 @@ defineCheck({
         const snap = await session.call('snapshot', { tabId: tab.tabId });
         assert(snap.ok, `snapshot failed: ${snap.text}`);
         assert(
-          !(snap.text ?? '').includes('Ask Citrus to navigate') && !(snap.text ?? '').includes('Citrus Command Bar'),
+          !(snap.text ?? '').includes('Ask Citrus') &&
+            !(snap.text ?? '').includes('Citrus Command Bar') &&
+            !(snap.text ?? '').includes('Callaway Quantum Max'),
           `floating bar leaked into browser-control snapshot:\n${snap.text}`,
         );
 
